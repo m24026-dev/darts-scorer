@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ダーツ自動スコア</title>
+<meta name="claude:search" content="ダーツの点数を自動で計算するスコアボード。カメラや写真で的に刺さったダーツを画像認識して得点を判定し、タップや数字キーパッドで入力・修正もでき、結果画面では刺さった位置の散らばりと中心からの平均距離（レンジ）を表示する。スマホのホーム画面に追加して使えるWebアプリ。01、クリケット、カウントアップ、メドレーを複数人で対戦でき、LOW TONやHAT TRICKなどのアワードで演出と効果音が鳴る。黒地に赤と緑のダーツボード配色のアーケード風画面。">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b0b0d">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ダーツスコア">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday game night, arcade energy but tidy
+   IDEA a soft-tip dart machine's score display beside a steel board
+   PICTURE the dartboard itself, large, tappable, showing where each dart landed
+   COLOUR fixed night palette: black ground, board red #e3262f, board green #12955b, cream #efe6cf
+   TYPE Oswald for numbers and award calls + Zen Kaku Gothic New for Japanese
+   LAYOUT laptop: score column left, board right; phone: score, board, controls, table, camera */
+:root{color-scheme:dark;--bg:#0b0b0d;--pn:#16161a;--pn2:#1e1e24;--ln:#2c2c34;--ink:#f3efe6;--mu:#a29e96;--red:#e3262f;--grn:#12955b;--crm:#efe6cf}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Zen Kaku Gothic New',system-ui,sans-serif;overflow-x:clip}
+.num{font-family:Oswald,Impact,sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+button{touch-action:manipulation;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--ln);background:var(--pn2);cursor:pointer}
+button:hover{border-color:#4a4a55}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--crm);outline-offset:2px}
+button.pri{background:var(--red);border-color:var(--red);font-weight:700}
+button.grn{background:var(--grn);border-color:var(--grn);font-weight:700}
+select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-radius:10px;border:1px solid var(--ln);background:#0f0f12}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px max(16px,3vw);border-bottom:1px solid var(--ln);background:#09090b}
+.logo{display:flex;align-items:center;gap:10px;font-family:Oswald,sans-serif;font-weight:700;font-size:22px;letter-spacing:.02em}
+.logo svg{width:30px;height:30px}
+.top .acts{display:flex;gap:8px;flex:none}
+@media(max-width:520px){.logo{font-size:18px;white-space:nowrap}.top .acts button{padding:0 10px;font-size:14px}}
+</style>
+<header class="top">
+  <div class="logo"><svg viewBox="-1 -1 2 2"><circle r="1" fill="#111"/><circle r=".8" fill="var(--red)"/><circle r=".62" fill="var(--crm)"/><circle r=".42" fill="var(--grn)"/><circle r=".2" fill="var(--red)"/></svg>DARTS SCORER</div>
+  <div class="acts"><button id="bCam" type="button">カメラ設定</button><button id="bHome" type="button" hidden>メニュー</button></div>
+</header>
+
+<style>
+#setup{max-width:1180px;margin:0 auto;padding:clamp(18px,3vw,36px) max(16px,3vw);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:20px}
+#setup h1{grid-column:1/-1;margin:0;font-size:clamp(28px,4vw,40px);line-height:1.1}
+#setup h1 small{display:block;font-size:16px;color:var(--mu);font-weight:500;margin-top:6px}
+.card{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:18px}
+.card h2{margin:0 0 12px;font-size:18px}
+.prow{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+.prow .dot{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 14px Oswald,sans-serif;background:var(--pn2)}
+.prow input{flex:1}
+.opt{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 0;border-top:1px solid var(--ln);flex-wrap:wrap}
+.opt>span{flex:1 0 9em}
+.opt:first-of-type{border-top:0}
+.seg3{display:flex;gap:6px;flex-wrap:wrap}
+.seg3 button{padding:0 12px}.seg3 button[aria-pressed=true]{background:var(--crm);color:#111;border-color:var(--crm);font-weight:700}
+.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.game{border:1px solid var(--ln);border-radius:12px;padding:12px;background:var(--pn2);display:flex;flex-direction:column;gap:8px}
+.game b{font-family:Oswald,sans-serif;font-size:22px;letter-spacing:.02em}
+.game .sel{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;align-items:center;font-size:14px;color:var(--mu)}
+.queue{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.queue li{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:10px;background:#101014;border:1px solid var(--ln)}
+.queue li span{flex:1}.queue li i{font-style:normal;color:var(--mu);font:600 14px Oswald,sans-serif;width:22px}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.startbar{grid-column:1/-1;display:flex;gap:12px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.startbar .note{color:var(--mu);font-size:14px;margin-right:auto}
+.startbar button{min-width:200px;font-size:18px}
+@media(max-width:780px){#setup{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<section id="setup">
+  <h1>ダーツ自動スコア<small>的をカメラで読み取って点数を計算。読み取れなかった時はボードをタップすれば入力・修正できます。</small></h1>
+  <div style="display:flex;flex-direction:column;gap:20px">
+    <div class="card"><h2>プレイヤー</h2><div id="plist"></div><button id="pAdd" type="button">＋ プレイヤーを追加</button></div>
+    <div class="card"><h2>設定</h2>
+      <div class="opt"><span>ブル</span><div class="seg3" id="oBull"><button type="button" data-v="fat">ファット（50）</button><button type="button" data-v="sep">セパレート（25/50）</button></div></div>
+      <div class="opt"><span>ボードの大きさ（レンジ計算用）</span><div class="seg3" id="oBd"><button type="button" data-v="340">スティール 34cm</button><button type="button" data-v="394">ソフト 15.5インチ</button></div></div>
+      <div class="opt"><span>入力方法</span><div class="seg3" id="oInput"><button type="button" data-v="manual">タップ</button><button type="button" data-v="live">ライブカメラ</button><button type="button" data-v="photo">写真</button></div></div>
+      <div class="opt"><span>効果音</span><div class="seg3" id="oSound"><button type="button" data-v="1">オン</button><button type="button" data-v="0">オフ</button></div></div>
+      <div class="opt"><span>アワードの読み上げ</span><div class="seg3" id="oVoice"><button type="button" data-v="1">オン</button><button type="button" data-v="0">オフ</button></div></div>
+      <div class="opt"><span>ダーツを抜いたら自動チェンジ</span><div class="seg3" id="oAuto"><button type="button" data-v="1">オン</button><button type="button" data-v="0">オフ</button></div></div>
+    </div>
+  </div>
+  <div class="card"><h2>ゲーム（上から順に対戦）</h2>
+    <div class="games">
+      <div class="game"><b>ZERO-ONE</b><div class="sel">
+        <label for="g01s">点数</label><select id="g01s"><option>301</option><option selected>501</option><option>701</option><option>901</option><option>1101</option><option>1501</option></select>
+        <label for="g01i">イン</label><select id="g01i"><option value="open">オープン</option><option value="double">ダブル</option><option value="master">マスター</option></select>
+        <label for="g01o">アウト</label><select id="g01o"><option value="open">オープン</option><option value="double">ダブル</option><option value="master">マスター</option></select>
+        <label for="g01r">ラウンド</label><select id="g01r"><option value="10">10</option><option value="15" selected>15</option><option value="20">20</option><option value="0">無制限</option></select>
+      </div><button type="button" data-add="01">追加</button></div>
+      <div class="game"><b>CRICKET</b><div class="sel">
+        <label for="gcr">ラウンド</label><select id="gcr"><option value="15" selected>15</option><option value="20">20</option><option value="0">無制限</option></select>
+        <span style="grid-column:1/-1">15〜20とブルを3本ずつ閉じ、閉じた数字で得点。</span>
+      </div><button type="button" data-add="cricket">追加</button></div>
+      <div class="game"><b>COUNT-UP</b><div class="sel"><span style="grid-column:1/-1">8ラウンドの合計点で勝負。練習やウォームアップに。</span></div><button type="button" data-add="countup">追加</button></div>
+    </div>
+    <ol class="queue" id="queue"></ol>
+    <div class="presets"><button type="button" data-pre="medley">メドレー（501→クリケット→501）</button><button type="button" data-pre="501">501 だけ</button><button type="button" data-pre="cr">クリケットだけ</button></div>
+  </div>
+  <div class="startbar"><span class="note" id="startNote"></span><button class="pri" id="bStart" type="button">ゲーム開始</button></div>
+</section>
+
+<style>
+#game{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:20px;padding:16px max(16px,2.5vw);max-width:1400px;margin:0 auto}
+.gl,.gr{display:flex;flex-direction:column;gap:12px}
+.info{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font:500 15px Oswald,sans-serif;color:var(--mu);letter-spacing:.03em}
+.info b{color:var(--ink)}
+.cur{border-radius:16px;padding:16px 18px;background:linear-gradient(160deg,#a8141b,#5c0a0e);position:relative;overflow:hidden}
+.cur .nm{font-weight:700;font-size:18px}
+.cur .big{font:700 clamp(72px,11vw,120px)/1 Oswald,sans-serif;font-variant-numeric:tabular-nums}
+.cur .sub{display:flex;gap:14px;flex-wrap:wrap;font:500 15px Oswald,sans-serif;opacity:.9}
+.cur .route{margin-top:6px;font:600 16px Oswald,sans-serif;background:#0006;display:inline-block;padding:2px 10px;border-radius:6px}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.slot{min-height:76px;border-radius:12px;background:var(--pn);border:2px solid var(--ln);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;cursor:pointer}
+.slot b{font:700 26px/1.1 Oswald,sans-serif}.slot small{color:var(--mu);font:500 13px Oswald,sans-serif}
+.slot.on{border-color:var(--crm)}.slot.t3 b{color:#ff5a61}.slot.t2 b{color:#3fd18c}.slot.bl b{color:var(--crm)}
+.slot.sel{border-color:#fff;box-shadow:0 0 0 3px #fff3}
+.slot.pop{animation:pop .35s ease-out}
+.slot{position:relative}.slot .fx{position:absolute;top:4px;right:4px;font:700 11px 'Zen Kaku Gothic New',sans-serif;color:#111;background:var(--crm);border-radius:5px;padding:1px 5px}
+.slot.cam .fx{background:#fff}
+@keyframes pop{0%{transform:scale(1.25)}100%{transform:scale(1)}}
+.ctrl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ctrl button{min-height:54px;padding:0 6px;font:700 17px Oswald,'Zen Kaku Gothic New',sans-serif;letter-spacing:.02em}
+.hint{font-size:13px;color:var(--mu);margin:0}
+.tbl{background:var(--pn);border:1px solid var(--ln);border-radius:14px;overflow:hidden}
+.tbl table{width:100%;border-collapse:collapse}
+.tbl th,.tbl td{padding:8px 10px;text-align:right;border-top:1px solid var(--ln);white-space:nowrap}
+.tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal}
+.tbl thead th{border-top:0;font-size:13px;color:var(--mu);font-weight:500}
+.tbl tr.me td{background:#e3262f22}.tbl tr.me td:first-child{box-shadow:inset 4px 0 var(--red)}
+.tbl td.n{font:600 18px Oswald,sans-serif}
+.cr th,.cr td{text-align:center!important;padding:6px 4px}
+.cr td.lab{font:700 18px Oswald,sans-serif;color:var(--crm);width:56px}
+.cr th.me{color:var(--ink);box-shadow:inset 0 -3px var(--red)}
+.cr tr.dead td{opacity:.35}
+.mk{width:26px;height:26px;vertical-align:middle}
+.wins{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}.wins i{width:8px;height:8px;border-radius:50%;background:var(--grn)}
+.bwrap{position:relative;width:min(100%,calc(100svh - 120px));min-width:min(100%,300px);aspect-ratio:1;margin:0 auto}
+#board{width:100%;height:100%;display:block;touch-action:manipulation;cursor:crosshair}
+#board .flash{animation:fl .5s ease-out forwards;pointer-events:none}
+@keyframes fl{0%{opacity:.9}100%{opacity:0}}
+.campanel{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:12px;display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px;align-items:start}
+.campanel canvas{width:100%;aspect-ratio:4/3;background:#000;border-radius:8px;display:block}
+.campanel .st{font-weight:700}.campanel .bts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.campanel .bts button{min-height:40px;padding:0 12px;font-size:14px}
+@media(min-width:861px){.gr:has(#campanel:not([hidden])) .bwrap{width:min(100%,calc(100svh - 330px))}}
+@media(max-width:860px){#game{grid-template-columns:minmax(0,1fr);display:flex;flex-direction:column}.gl,.gr{display:contents}
+ .info{order:1}.cur{order:2}.slots{order:3}.bwrap{order:4}.ctrl{order:5}.hint{order:6}.tbl{order:7}.campanel{order:8}.bwrap{width:100%}}
+@media(max-width:520px){.campanel{grid-template-columns:minmax(0,1fr)}.cur .big{font-size:84px}}
+</style>
+<section id="game" hidden>
+  <div class="gl">
+    <div class="info" id="info"></div>
+    <div class="cur" id="cur"></div>
+    <div class="slots" id="slots"></div>
+    <div class="ctrl"><button type="button" id="bUndo">取り消し</button><button type="button" id="bKey">入力</button><button type="button" id="bMiss">MISS</button><button type="button" class="grn" id="bChange">CHANGE</button></div>
+    <p class="hint">ボードのタップか「入力」で記録。認識や入力が違ったら、その本の「修正」を押して直せます。</p>
+    <div class="tbl" id="tbl"></div>
+  </div>
+  <div class="gr">
+    <div class="bwrap"><svg id="board" viewBox="-1.28 -1.28 2.56 2.56" aria-label="ダーツボード"></svg></div>
+    <div class="campanel" id="campanel" hidden>
+      <canvas id="camPrev" width="320" height="240"></canvas>
+      <div><div class="st" id="camSt">カメラ停止中</div><div class="hint" id="camSub"></div>
+        <div class="bts"><button type="button" id="bShot" class="pri" hidden>写真を撮る</button><button type="button" id="bFlip" hidden>カメラ切替</button><button type="button" id="bRef">基準をリセット</button><button type="button" id="bCal">キャリブレーション</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<input type="file" id="fPhoto" accept="image/*" capture="environment" hidden>
+<video id="vid" playsinline muted hidden></video>
+
+<style>
+.ov{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#000c;padding:16px}
+#award{background:#000a;overflow:hidden;cursor:pointer}
+#award .rays{position:absolute;width:220vmax;height:220vmax;left:50%;top:50%;margin:-110vmax 0 0 -110vmax;background:repeating-conic-gradient(var(--c1) 0 6deg,transparent 6deg 18deg);opacity:.35;animation:spin 6s linear infinite}
+#award .txt{position:relative;text-align:center;animation:zoom .6s cubic-bezier(.2,1.6,.4,1)}
+#award .an{font:700 clamp(56px,13vw,150px)/.95 Oswald,sans-serif;color:#fff;text-shadow:0 0 30px var(--c1),0 6px 0 #000}
+#award .ap{font-size:20px;font-weight:700;margin-top:12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes zoom{0%{transform:scale(.2);opacity:0}100%{transform:scale(1);opacity:1}}
+.box{background:var(--pn);border:1px solid var(--ln);border-radius:16px;padding:clamp(16px,4vw,22px);width:min(620px,100%);max-height:100%;overflow:auto}
+.box h2{margin:0 0 4px;font:700 40px/1.05 Oswald,sans-serif}
+.kp h3{margin:0 0 10px;font-size:20px}
+.kp .mul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.kp .mul button[aria-pressed=true]{background:var(--crm);color:#111;border-color:var(--crm);font-weight:700}
+.kp .nums{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.kp .nums button{min-height:52px;font:700 22px Oswald,sans-serif;padding:0}
+.kp .bulls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.kp .bulls button{min-height:52px;font:700 16px Oswald,'Zen Kaku Gothic New',sans-serif;padding:0 4px}
+.kp .bts{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px}.kp .bts button{padding:0 6px;white-space:nowrap;font-size:15px}
+.kp .bulls .ob{background:var(--grn);border-color:var(--grn)}.kp .bulls .ib{background:var(--red);border-color:var(--red)}
+.kp .t3 .nums button{color:#ff6b72}.kp .t2 .nums button{color:#4fe09a}
+.scat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.scat figure{margin:0;background:#101014;border:1px solid var(--ln);border-radius:12px;padding:8px;text-align:center}
+.scat svg{width:100%;max-width:200px;aspect-ratio:1;display:block;margin:0 auto}
+.scat figcaption{font-size:14px}.scat figcaption b{font:700 20px Oswald,sans-serif;margin-left:4px}
+.box .bts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+#calib{place-items:stretch;padding:0;background:#000}
+.cal{display:grid;grid-template-columns:minmax(0,1fr) 300px;height:100%}
+.cal .cv{position:relative;min-height:300px}.cal canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.cal aside{background:var(--pn);border-left:1px solid var(--ln);padding:16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.cal aside h2{margin:0;font-size:20px}.cal .msg{background:#0f0f12;border-radius:10px;padding:10px;font-weight:700}
+.rng{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:2px 8px;font-size:14px;color:var(--mu)}
+.rng input{grid-column:1/-1;width:100%;accent-color:var(--red);height:28px}
+.rng output{text-align:right;color:var(--ink);font-family:Oswald,sans-serif}
+@media(max-width:760px){.cal{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.cal aside{max-height:46svh;border-left:0;border-top:1px solid var(--ln)}}
+</style>
+<div class="ov" id="award" hidden><div class="rays"></div><div class="txt"><div class="an" id="awN"></div><div class="ap" id="awP"></div></div></div>
+<div class="ov" id="kpov" hidden><div class="box kp" id="kp"></div></div>
+<div class="ov" id="modal" hidden><div class="box" id="mbox"></div></div>
+<div class="ov" id="calib" hidden>
+  <div class="cal">
+    <div class="cv"><canvas id="calCv"></canvas></div>
+    <aside>
+      <h2>キャリブレーション</h2>
+      <div class="msg" id="calMsg"></div>
+      <p class="hint" style="margin:0">ダブルの外側の線上、各数字の真ん中を順にタップ（20→6→3→11）。点はドラッグで微調整でき、ずらすと拡大鏡が出ます。緑の線がボードの線に重なれば完了です。</p>
+      <div class="rng" id="rngs"></div>
+      <label class="rng">先端の推定<select id="tipMode" style="grid-column:1/-1"><option value="auto">自動（形の細い側）</option><option value="low">ボードの下側</option><option value="high">ボードの上側</option><option value="center">中心</option></select></label>
+      <div style="display:flex;gap:8px;margin-top:auto;flex-wrap:wrap"><button type="button" id="calReset">点をやり直す</button><button type="button" id="calSteel">リングを標準に</button><button type="button" class="pri" id="calDone" style="flex:1">完了</button></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SEG=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+const CR=[20,19,18,17,16,15,25];
+const STEEL={bi:6.35/170,bo:15.9/170,ti:99/170,to:107/170,di:162/170};
+const KEY='dartscorer.v1';
+const S={players:['プレイヤー1','プレイヤー2'],queue:[{t:'01',start:501,in:'open',out:'open',rounds:15},{t:'cricket',rounds:15},{t:'01',start:501,in:'open',out:'open',rounds:15}],
+  bull:'fat',bd:340,input:'manual',sound:true,voice:true,auto:true,ring:{...STEEL},cal:null,sens:26,minPix:10,tip:'auto'};
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- scoring basics ---------- */
+const val=h=>h.n===25?(S.bull==='fat'||h.inner?50:25):h.n*h.m;
+const isDbl=h=>h.m===2||(h.n===25&&(S.bull==='fat'||h.inner));
+const label=h=>!h.n?'MISS':h.n===25?(S.bull==='fat'?'BULL':h.inner?'D-BULL':'S-BULL'):(h.m===3?'T':h.m===2?'D':'')+h.n;
+function hitAt(x,y){
+  const R=S.ring,r=Math.hypot(x,y);
+  if(r>1)return{n:0,m:0,x,y};
+  if(r<=R.bo)return{n:25,m:1,inner:r<=R.bi,x,y};
+  const a=(Math.atan2(x,-y)*180/Math.PI+360+9)%360,n=SEG[Math.floor(a/18)];
+  const m=r>=R.di?2:(r>=R.ti&&r<=R.to)?3:1;
+  return{n,m,x,y};
+}
+const legName=d=>d.t==='01'?d.start+(d.in!=='open'?' '+d.in[0].toUpperCase()+'-IN':'')+(d.out!=='open'?' '+d.out[0].toUpperCase()+'-OUT':''):d.t==='cricket'?'CRICKET':'COUNT-UP';
+const limOf=d=>d.t==='countup'?8:(+d.rounds||0);
+
+/* checkout route */
+const OUTS=(()=>{const o=[];for(let n=20;n>=1;n--){o.push({l:'T'+n,v:3*n,d:0,t:1});}for(let n=20;n>=1;n--)o.push({l:'D'+n,v:2*n,d:1,t:1});o.push({l:'BULL',v:50,d:1,t:1},{l:'S-BULL',v:25,d:0,t:0,sb:1});for(let n=20;n>=1;n--)o.push({l:''+n,v:n,d:0,t:0});return o})();
+const rc={};
+function route(score,left,out){
+  const k=score+'/'+left+'/'+out+S.bull;if(k in rc)return rc[k];
+  const opts=OUTS.filter(o=>!(o.sb&&S.bull==='fat')),ok=o=>out==='open'||(out==='double'?o.d:o.t);
+  let res='';
+  const fin=opts.filter(ok).sort((a,b)=>b.d-a.d);
+  for(let n=1;n<=left&&!res;n++){
+    const go=(rem,k2,path)=>{if(k2===1){const f=fin.find(o=>o.v===rem);if(f){res=[...path,f.l].join(' ');return true}return false}
+      for(const o of opts){if(o.v<rem&&go(rem-o.v,k2-1,[...path,o.l]))return true}return false};
+    if(score<=60*n+(n?0:0))go(score,n,[]);
+  }
+  return rc[k]=res;
+}
+
+/* ---------- match / leg ---------- */
+let M=null,L=null,TS=null,undo=[],sel=null,replaying=false;
+function newLeg(){
+  const d=M.legs[M.i],n=S.players.length,f=M.i%n;
+  L={d,round:1,cur:f,first:f,turn:[],over:false,bust:false,done:false,winner:-1,
+     p:S.players.map(()=>({score:d.t==='01'?+d.start:0,opened:d.t!=='01'||d.in==='open',marks:{20:0,19:0,18:0,17:0,16:0,15:0,25:0},pts:0,darts:0,tot:0,mk:0,ts:0,tt:0,pos:[]}))};
+  L.p.forEach(p=>{p.ts=p.score;p.tt=0});
+  undo=[];sel=null;TS=JSON.stringify(L);cam.legStart();render();
+}
+function throwDart(h,quiet){
+  if(!L||L.done||L.over)return false;
+  if(!replaying)undo.push({l:JSON.stringify(L),ts:TS});
+  const d=L.d,p=L.p[L.cur];h={...h};let g=0,mk=0;
+  if(d.t==='01'){
+    let v=val(h);
+    if(!p.opened){const ok=d.in==='double'?isDbl(h):(isDbl(h)||h.m===3);if(ok&&h.n)p.opened=true;else v=0}
+    const ns=p.score-v,mast=isDbl(h)||h.m===3;
+    const bust=ns<0||(d.out!=='open'&&ns===1)||(ns===0&&((d.out==='double'&&!isDbl(h))||(d.out==='master'&&!mast)));
+    if(bust){p.score=p.ts;p.tot=p.tt;L.bust=true;h.bust=true}
+    else{p.score=ns;p.tot+=v;g=v;if(ns===0){L.done=true;L.winner=L.cur}}
+  }else if(d.t==='countup'){g=val(h);p.score+=g;p.tot+=g}
+  else{
+    if(CR.includes(h.n)){
+      const m=h.n===25?(h.inner?2:1):h.m,cl=Math.min(m,Math.max(0,3-p.marks[h.n])),ex=m-cl;
+      const others=L.p.filter((q,i)=>i!==L.cur),dead=others.length>0&&others.every(q=>q.marks[h.n]>=3);
+      p.marks[h.n]+=cl;mk=cl;
+      if(ex>0&&!dead){g=ex*(h.n===25?25:h.n);p.pts+=g;mk+=ex}
+      p.mk+=mk;
+      if(CR.every(n=>p.marks[n]>=3)&&others.every(q=>p.pts>=q.pts)){L.done=true;L.winner=L.cur}
+    }
+  }
+  h.v=g;h.mk=mk;L.turn.push(h);p.darts++;
+  if(h.x!=null&&h.src!=='key')p.pos.push([+h.x.toFixed(3),+h.y.toFixed(3)]);
+  if(L.turn.length>=3||L.bust||L.done)L.over=true;
+  if(!quiet){sfxHit(h);flash(h)}
+  if(L.over&&!quiet)afterTurn();
+  if(!quiet)render(true);
+  return true;
+}
+function award(){
+  const t=L.turn;if(t.length<3||L.bust)return null;
+  const b=t.filter(h=>h.n===25),bed=t.every(h=>h.n&&h.n===t[0].n&&h.m===t[0].m&&(h.m>=2||h.n===25&&h.inner===t[0].inner));
+  const hat=b.length===3?(S.bull==='sep'&&b.every(h=>h.inner)?['THREE IN THE BLACK',3]:['HAT TRICK',2]):null;
+  if(L.d.t==='cricket'){
+    const tr=t.filter(h=>h.m===3&&CR.includes(h.n)&&h.mk>0);
+    if(tr.length===3&&new Set(tr.map(h=>h.n)).size===3)return['WHITE HORSE',3];
+    if(hat)return hat;
+    if(bed&&t[0].m===3&&CR.includes(t[0].n))return['THREE IN A BED',3];
+    const m=t.reduce((s,h)=>s+h.mk,0);
+    if(m>=5)return[m+' MARKS',m>=9?3:m>=7?2:1];
+    return null;
+  }
+  if(t.every(h=>h.n===20&&h.m===3))return['TON 80',3];
+  if(hat)return hat;
+  if(bed)return['THREE IN A BED',2];
+  const s=t.reduce((a,h)=>a+val(h),0);
+  if(s>=151)return['HIGH TON',2];
+  if(s>=100)return['LOW TON',1];
+  return null;
+}
+function afterTurn(){
+  let a=null;
+  if(L.bust){banner('BUST');sfx('bust')}else a=award();
+  if(a)showAward(a);
+  cam.turnOver();
+  if(L.done)setTimeout(legEnd,a?2700:700);
+}
+function nextPlayer(manual){
+  if(!L||L.done)return;
+  undo.push({l:JSON.stringify(L),ts:TS});
+  const n=L.p.length;L.cur=(L.cur+1)%n;if(L.cur===L.first)L.round++;
+  const lim=limOf(L.d);
+  L.turn=[];L.over=false;L.bust=false;sel=null;
+  if(lim&&L.round>lim){L.round=lim;finishByLimit();return}
+  const p=L.p[L.cur];p.ts=p.score;p.tt=p.tot;TS=JSON.stringify(L);
+  sfx('change');cam.changed(manual);render();
+}
+function finishByLimit(){
+  const ps=L.p;let w=0;
+  ps.forEach((p,i)=>{const q=ps[w];
+    if(L.d.t==='01'?p.score<q.score:L.d.t==='countup'?p.score>q.score:(p.pts>q.pts||(p.pts===q.pts&&p.mk>q.mk)))w=i});
+  L.done=true;L.winner=w;render();legEnd();
+}
+function undoLast(){
+  const u=undo.pop();if(!u)return;
+  if(L.done&&M.counted)uncount();
+  L=JSON.parse(u.l);TS=u.ts;sel=null;closeModal();render();
+}
+function replace(i,h){
+  if(M.counted){uncount()}
+  undo.push({l:JSON.stringify(L),ts:TS});
+  const darts=L.turn.slice();if(h)darts[i]=h;else darts.splice(i,1);
+  L=JSON.parse(TS);replaying=true;darts.forEach(d=>throwDart(d,true));replaying=false;
+  sel=null;closeModal();
+  const last=L.turn[L.turn.length-1];if(last&&h){sfxHit(h);flash(h)}
+  if(L.over)afterTurn();else cam.reopen();render();
+}
+
+/* ---------- rendering ---------- */
+const MK=['','<svg class="mk" viewBox="0 0 26 26"><path d="M7 21L19 5" stroke="var(--crm)" stroke-width="3.2" stroke-linecap="round"/></svg>',
+ '<svg class="mk" viewBox="0 0 26 26"><path d="M7 21L19 5M7 5l12 16" stroke="var(--crm)" stroke-width="3.2" stroke-linecap="round"/></svg>',
+ '<svg class="mk" viewBox="0 0 26 26"><circle cx="13" cy="13" r="10.5" fill="none" stroke="var(--red)" stroke-width="2.6"/><path d="M8.5 17.5l9-9M8.5 8.5l9 9" stroke="var(--crm)" stroke-width="3" stroke-linecap="round"/></svg>'];
+function render(pop){
+  if(!L)return;
+  const d=L.d,p=L.p[L.cur],lim=limOf(d),stat=q=>d.t==='cricket'?'MPR '+(q.darts?(q.mk/q.darts*3).toFixed(2):'0.00'):'PPD '+(q.darts?(q.tot/q.darts).toFixed(2):'0.00');
+  $('#info').innerHTML=`<span><b>${esc(legName(d))}</b>　LEG ${M.i+1}/${M.legs.length}</span><span>ROUND <b>${L.round}</b>/${lim||'∞'}</span>`;
+  const big=d.t==='cricket'?p.pts:p.score;
+  let rt='';
+  if(d.t==='01'&&p.opened&&p.score<=180&&!L.done){const r=route(p.score,3-L.turn.length,d.out);if(r)rt=`<div class="route">${esc(r)}</div>`}
+  const tp=L.turn.reduce((s,h)=>s+(h.bust?0:h.v||0),0);
+  $('#cur').innerHTML=`<div class="nm">${esc(S.players[L.cur])}<span class="wins">${'<i></i>'.repeat(M.wins[L.cur]||0)}</span></div><div class="big num">${big}</div>
+   <div class="sub"><span>${stat(p)}</span><span>RANGE ${fmtR(rng(p.pos))}</span><span>${d.t==='cricket'?'このターン '+L.turn.reduce((s,h)=>s+h.mk,0)+' マーク':'このターン '+tp}</span>${!p.opened?'<span>未オープン</span>':''}${L.bust?'<span>BUST</span>':''}</div>${rt}`;
+  $('#slots').innerHTML=[0,1,2].map(i=>{const h=L.turn[i];if(!h)return`<div class="slot" data-i="${i}"><small>${i+1}本目</small></div>`;
+    const c=h.n===25?'bl':h.m===3?'t3':h.m===2?'t2':'';
+    return`<div class="slot on ${c}${h.src==='cam'?' cam':''}${sel===i?' sel':''}${pop&&i===L.turn.length-1?' pop':''}" data-i="${i}"><span class="fx">修正</span><b>${label(h)}</b><small>${h.bust?'BUST':d.t==='cricket'?h.mk+' マーク':'+'+h.v}</small></div>`}).join('');
+  if(d.t==='cricket'){
+    const dead=n=>L.p.length>1&&L.p.every(q=>q.marks[n]>=3);
+    $('#tbl').innerHTML=`<table class="cr"><thead><tr><th></th>${L.p.map((q,i)=>`<th class="${i===L.cur?'me':''}">${esc(S.players[i])}</th>`).join('')}</tr></thead><tbody>
+     ${CR.map(n=>`<tr class="${dead(n)?'dead':''}"><td class="lab">${n===25?'BULL':n}</td>${L.p.map(q=>`<td>${MK[Math.min(3,q.marks[n])]}</td>`).join('')}</tr>`).join('')}
+     <tr><td class="lab">点</td>${L.p.map(q=>`<td class="num" style="font-size:20px;font-weight:700">${q.pts}</td>`).join('')}</tr>
+     <tr><td class="lab" style="font-size:13px">MPR</td>${L.p.map(q=>`<td class="num">${q.darts?(q.mk/q.darts*3).toFixed(2):'–'}</td>`).join('')}</tr></tbody></table>`;
+  }else{
+    $('#tbl').innerHTML=`<table><thead><tr><th>プレイヤー</th><th>${d.t==='01'?'残り':'合計'}</th><th>PPD</th><th>レッグ</th></tr></thead><tbody>
+     ${L.p.map((q,i)=>`<tr class="${i===L.cur?'me':''}"><td>${esc(S.players[i])}</td><td class="n">${q.score}</td><td class="num">${q.darts?(q.tot/q.darts).toFixed(2):'–'}</td><td class="num">${M.wins[i]||0}</td></tr>`).join('')}</tbody></table>`;
+  }
+  const mk=$('#marks');mk.innerHTML=L.turn.map((h,i)=>h.x==null?'':`<g transform="translate(${h.x} ${h.y})"><circle r=".045" fill="#fff" stroke="#000" stroke-width=".012"/><text y=".018" text-anchor="middle" font-size=".055" font-family="Oswald" font-weight="700" fill="#000">${i+1}</text></g>`).join('');
+  $('#bChange').textContent=L.done?'結果':'CHANGE';
+  try{window.claude?.hot?.snapshot?.(()=>({M,L,TS}))}catch(e){}
+}
+
+/* board svg */
+const pt=(r,a)=>[r*Math.sin(a*Math.PI/180),-r*Math.cos(a*Math.PI/180)];
+function sector(r0,r1,a0,a1){const[a,b]=pt(r1,a0),[c,e]=pt(r1,a1),[f,g]=pt(r0,a1),[h,i]=pt(r0,a0);return`M${a} ${b}A${r1} ${r1} 0 0 1 ${c} ${e}L${f} ${g}A${r0} ${r0} 0 0 0 ${h} ${i}Z`}
+function drawBoard(){
+  const R=S.ring;let s=`<circle r="1.27" fill="#151515"/><circle r="1.27" fill="none" stroke="#2a2a2a" stroke-width=".02"/>`;
+  SEG.forEach((n,i)=>{const a0=i*18-9,a1=a0+18,dk=i%2===0,sc=dk?'#161616':'var(--crm)',rc=dk?'var(--red)':'var(--grn)';
+    s+=`<path d="${sector(R.bo,R.ti,a0,a1)}" fill="${sc}"/><path d="${sector(R.ti,R.to,a0,a1)}" fill="${rc}"/><path d="${sector(R.to,R.di,a0,a1)}" fill="${sc}"/><path d="${sector(R.di,1,a0,a1)}" fill="${rc}"/>`;
+    const[x,y]=pt(1.135,i*18);s+=`<text x="${x}" y="${y+.045}" text-anchor="middle" font-size=".13" font-family="Oswald" font-weight="700" fill="#f3efe6">${n}</text>`});
+  s+=`<circle r="${R.bo}" fill="var(--grn)"/><circle r="${R.bi}" fill="var(--red)"/>`;
+  [R.bo,R.ti,R.to,R.di,1].forEach(r=>s+=`<circle r="${r}" fill="none" stroke="#9a9a9a" stroke-width=".006"/>`);
+  for(let i=0;i<20;i++){const[a,b]=pt(R.bo,i*18-9),[c,e]=pt(1,i*18-9);s+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="#9a9a9a" stroke-width=".006"/>`}
+  s+=`<g id="fx"></g><g id="marks"></g>`;
+  $('#board').innerHTML=s;
+}
+function flash(h){
+  if(h.n===undefined||!h.n)return;const R=S.ring,g=$('#fx');let d;
+  if(h.n===25)d=`<circle class="flash" r="${h.inner&&S.bull==='sep'?R.bi:R.bo}" fill="#fff"/>`;
+  else{const i=SEG.indexOf(h.n),a0=i*18-9,r=h.m===2?[R.di,1]:h.m===3?[R.ti,R.to]:(h.x!=null&&Math.hypot(h.x,h.y)>R.to?[R.to,R.di]:[R.bo,R.ti]);d=`<path class="flash" d="${sector(r[0],r[1],a0,a0+18)}" fill="#fff"/>`}
+  g.innerHTML=d;
+}
+
+/* ---------- sound ---------- */
+let AC=null;
+const ac=()=>{try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(e){}return AC};
+function tone(f,t,dur,type='square',g=.12,f2){const a=ac();if(!a)return;const o=a.createOscillator(),v=a.createGain(),T=a.currentTime+t;
+  o.type=type;o.frequency.setValueAtTime(f,T);if(f2)o.frequency.exponentialRampToValueAtTime(f2,T+dur);
+  v.gain.setValueAtTime(0,T);v.gain.linearRampToValueAtTime(g,T+.01);v.gain.exponentialRampToValueAtTime(.0008,T+dur);o.connect(v).connect(a.destination);o.start(T);o.stop(T+dur+.05)}
+function noise(t,dur,g=.2,fq=1200){const a=ac();if(!a)return;const b=a.createBuffer(1,a.sampleRate*dur,a.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=Math.random()*2-1;
+  const s=a.createBufferSource(),f=a.createBiquadFilter(),v=a.createGain(),T=a.currentTime+t;s.buffer=b;f.type='bandpass';f.frequency.value=fq;v.gain.setValueAtTime(g,T);v.gain.exponentialRampToValueAtTime(.001,T+dur);s.connect(f).connect(v).connect(a.destination);s.start(T)}
+function sfx(k){
+  if(!S.sound)return;
+  if(k==='change'){tone(660,0,.12,'triangle',.15);tone(990,.1,.18,'triangle',.15)}
+  if(k==='bust'){tone(420,0,.6,'sawtooth',.12,90);noise(0,.3,.15,300)}
+  if(k==='win'){[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,i*.12,.3,'square',.1));tone(1568,.75,.6,'triangle',.12)}
+}
+function sfxHit(h){
+  if(!S.sound)return;
+  if(!h.n){noise(0,.12,.25,250);return}
+  if(h.n===25){tone(140,0,.45,'sine',.35,48);noise(0,.15,.2,900);tone(1760,.08,.4,'triangle',.08);tone(2637,.16,.35,'triangle',.06);return}
+  noise(0,.04,.18,2400);
+  const base=[0,880,880,880][h.m];[0,1,2].slice(0,h.m).forEach(i=>tone(base*[1,1.335,1.782][i],.02+i*.07,.14,'square',.09));
+}
+function fanfare(tier){
+  if(!S.sound)return;
+  const seqs={1:[523,659,784,1047],2:[523,659,784,1047,1319,1568],3:[392,523,659,784,1047,1319,1568,2093]};
+  const sp=tier===3?.09:.1;seqs[tier].forEach((f,i)=>{tone(f,i*sp,.26,'square',.08);tone(f/2,i*sp,.26,'sawtooth',.05)});
+  const e=seqs[tier].length*sp;[1047,1319,1568].forEach(f=>tone(f*(tier===3?1:.75),e,.9,'triangle',.08));
+  for(let i=0;i<tier*6;i++)tone(2000+Math.random()*2500,e+i*.05,.08,'sine',.04);
+  if(tier===3){tone(110,0,1.2,'sine',.3,55);noise(e,.6,.12,6000)}
+}
+function say(t){if(!S.voice)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=.95;u.pitch=1.1;speechSynthesis.speak(u)}catch(e){}}
+
+let awT=0;
+function showAward([name,tier]){
+  const el=$('#award');el.style.setProperty('--c1',tier===3?'#ffffff':tier===2?'#e3262f':'#12955b');
+  $('#awN').textContent=name;$('#awP').textContent=S.players[L.cur];
+  el.hidden=false;const t=el.querySelector('.txt');t.style.animation='none';void t.offsetWidth;t.style.animation='';
+  fanfare(tier);setTimeout(()=>say(name.replace('TON 80','ton eighty')),tier===3?700:450);
+  clearTimeout(awT);awT=setTimeout(()=>el.hidden=true,tier===3?3200:2400);
+}
+function banner(txt){const el=$('#award');el.style.setProperty('--c1','#555');$('#awN').textContent=txt;$('#awP').textContent=S.players[L.cur];el.hidden=false;clearTimeout(awT);awT=setTimeout(()=>el.hidden=true,1300)}
+$('#award').addEventListener('click',()=>$('#award').hidden=true);
+
+/* ---------- modals ---------- */
+const closeModal=()=>$('#modal').hidden=true;
+const rmm=()=>S.bd/2;
+const rng=pos=>pos.length?pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0)/pos.length*rmm():null;
+const fmtR=v=>v==null?'–':Math.round(v)+'mm';
+function uncount(){M.wins[L.winner]--;L.p.forEach((q,i)=>{M.rs[i]-=q.pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0);M.rn[i]-=q.pos.length});M.counted=false}
+function scatter(q){
+  const R=S.ring,r=rng(q.pos),rr=r==null?0:r/rmm();
+  return`<svg viewBox="-1.12 -1.12 2.24 2.24" aria-hidden="true"><circle r="1.1" fill="#0c0c0e"/>${[1,R.di,R.to,R.ti,R.bo].map(v=>`<circle r="${v}" fill="none" stroke="#3a3a44" stroke-width=".012"/>`).join('')}
+   ${Array.from({length:20},(_,i)=>{const[a,b]=pt(R.bo,i*18-9),[c,e]=pt(1,i*18-9);return`<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="#2a2a32" stroke-width=".01"/>`}).join('')}
+   ${rr?`<circle r="${rr}" fill="#e3262f22" stroke="var(--red)" stroke-width=".018" stroke-dasharray=".05 .035"/>`:''}
+   ${q.pos.map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".035" fill="var(--crm)" stroke="#000" stroke-width=".01"/>`).join('')}<circle r=".018" fill="var(--grn)"/></svg>`;
+}
+function legEnd(){
+  if(!L.done)return;
+  if(!M.counted){M.wins[L.winner]=(M.wins[L.winner]||0)+1;L.p.forEach((q,i)=>{M.rs[i]+=q.pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0);M.rn[i]+=q.pos.length});M.counted=true}
+  sfx('win');say('Game shot');
+  const d=L.d,last=M.i>=M.legs.length-1;
+  const rows=L.p.map((q,i)=>`<tr><td>${esc(S.players[i])}</td><td class="n">${d.t==='cricket'?q.pts:q.score}</td><td class="num">${d.t==='cricket'?(q.darts?(q.mk/q.darts*3).toFixed(2):'–'):(q.darts?(q.tot/q.darts).toFixed(2):'–')}</td><td class="num">${fmtR(rng(q.pos))}</td><td class="num">${M.wins[i]||0}</td></tr>`).join('');
+  let extra='';
+  const sc=`<div class="scat">${L.p.map((q,i)=>`<figure>${scatter(q)}<figcaption>${esc(S.players[i])}<b>${fmtR(rng(q.pos))}</b><div class="hint">${q.pos.length}本の平均</div></figcaption></figure>`).join('')}</div>`;
+  if(last){const mx=Math.max(...S.players.map((_,i)=>M.wins[i]||0)),ws=S.players.filter((_,i)=>(M.wins[i]||0)===mx);extra=`<p style="font-size:18px;margin:14px 0 4px"><b>マッチ勝者：${ws.map(esc).join('・')}</b>（${mx}レッグ）</p><p class="hint" style="margin:0">マッチ通算レンジ：${S.players.map((n,i)=>esc(n)+' '+fmtR(M.rn[i]?M.rs[i]/M.rn[i]*rmm():null)).join('　')}</p>`}
+  $('#mbox').innerHTML=`<div class="hint">LEG ${M.i+1}/${M.legs.length}　${esc(legName(d))}</div><h2>${esc(S.players[L.winner])} WIN</h2>
+   <div class="tbl" style="margin-top:12px"><table><thead><tr><th>プレイヤー</th><th>${d.t==='01'?'残り':'点'}</th><th>${d.t==='cricket'?'MPR':'PPD'}</th><th>レンジ</th><th>レッグ</th></tr></thead><tbody>${rows}</tbody></table></div>${sc}<p class="hint" style="margin:8px 0 0">レンジ＝刺さった位置からボード中心までの平均距離（カメラかボードのタップで記録した本のみ。点線の円が平均）。</p>${extra}
+   <div class="bts"><button type="button" data-m="undo">最後の1本を取り消す</button>${last?'<button type="button" data-m="again">同じ設定でもう一度</button><button type="button" data-m="menu">メニューへ</button>':'<button type="button" class="pri" data-m="next">次のレッグへ</button>'}</div>`;
+  $('#modal').hidden=false;
+}
+$('#mbox').addEventListener('click',e=>{const m=e.target.dataset.m;if(!m)return;
+  if(m==='undo')undoLast();
+  if(m==='next'){closeModal();M.i++;M.counted=false;newLeg()}
+  if(m==='again'){closeModal();startMatch()}
+  if(m==='menu'){closeModal();showSetup()}});
+
+/* ---------- setup screen ---------- */
+function seg(id,v,fn){const el=$(id);const set=x=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(x)));set(v);
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;fn(b.dataset.v);set(b.dataset.v);save()}}
+function renderSetup(){
+  $('#plist').innerHTML=S.players.map((n,i)=>`<div class="prow"><span class="dot">${i+1}</span><input type="text" id="pn${i}" value="${esc(n)}" maxlength="12" aria-label="プレイヤー${i+1}の名前"><button type="button" data-del="${i}" ${S.players.length<2?'disabled':''} aria-label="削除">×</button></div>`).join('');
+  $('#pAdd').disabled=S.players.length>=8;
+  $('#queue').innerHTML=S.queue.length?S.queue.map((d,i)=>`<li><i>${i+1}</i><span>${esc(legName(d))}${limOf(d)?`<span class="hint">　${limOf(d)}R</span>`:''}</span><button type="button" data-q="${i}" aria-label="外す">×</button></li>`).join(''):'<li><span class="hint">ゲームを追加してください</span></li>';
+  $('#bStart').disabled=!S.queue.length;
+  const inp={manual:'ボードをタップして入力します。',live:'ライブカメラ：HTMLを直接ブラウザで開いたとき（HTTPSかlocalhost）に使えます。',photo:'写真：スマホを固定し、1本投げるごと（または3本まとめて）撮影して判定します。'}[S.input];
+  $('#startNote').textContent=inp;
+}
+$('#plist').addEventListener('input',e=>{const i=+e.target.id.slice(2);S.players[i]=e.target.value;save()});
+$('#plist').addEventListener('click',e=>{const i=e.target.dataset.del;if(i==null)return;S.players.splice(+i,1);save();renderSetup()});
+$('#pAdd').onclick=()=>{S.players.push('プレイヤー'+(S.players.length+1));save();renderSetup()};
+$('#queue').addEventListener('click',e=>{const i=e.target.dataset.q;if(i==null)return;S.queue.splice(+i,1);save();renderSetup()});
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const t=b.dataset.add;
+  S.queue.push(t==='01'?{t,start:+$('#g01s').value,in:$('#g01i').value,out:$('#g01o').value,rounds:+$('#g01r').value}:t==='cricket'?{t,rounds:+$('#gcr').value}:{t});save();renderSetup()});
+document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const z={t:'01',start:501,in:'open',out:'open',rounds:15},c={t:'cricket',rounds:15};
+  S.queue=b.dataset.pre==='medley'?[z,c,{...z}]:b.dataset.pre==='501'?[z]:[c];save();renderSetup()});
+seg('#oBd',S.bd,v=>S.bd=+v);
+seg('#oBull',S.bull,v=>{S.bull=v;for(const k in rc)delete rc[k]});
+seg('#oInput',S.input,v=>{S.input=v;renderSetup()});
+seg('#oSound',S.sound?1:0,v=>S.sound=v==='1');
+seg('#oVoice',S.voice?1:0,v=>S.voice=v==='1');
+seg('#oAuto',S.auto?1:0,v=>S.auto=v==='1');
+function showSetup(){$('#setup').hidden=false;$('#game').hidden=true;$('#bHome').hidden=true;renderSetup()}
+function startMatch(){
+  S.players=S.players.map((n,i)=>n.trim()||'プレイヤー'+(i+1));save();
+  M={legs:S.queue.map(d=>({...d})),i:0,wins:S.players.map(()=>0),rs:S.players.map(()=>0),rn:S.players.map(()=>0),counted:false};
+  $('#setup').hidden=true;$('#game').hidden=false;$('#bHome').hidden=false;
+  drawBoard();cam.setMode(S.input);newLeg();
+}
+$('#bStart').onclick=()=>{ac();startMatch();wake()};
+$('#bHome').onclick=()=>{closeModal();showSetup()};
+document.addEventListener('pointerdown',()=>ac(),{once:true});
+
+/* game controls */
+$('#board').addEventListener('click',e=>{
+  if(!L)return;const sv=$('#board'),p=sv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(sv.getScreenCTM().inverse());
+  const h=hitAt(q.x,q.y);h.src='tap';
+  if(sel!=null&&L.turn[sel])replace(sel,h);else throwDart(h);
+});
+$('#slots').addEventListener('click',e=>{const s=e.target.closest('.slot');if(!s)return;const i=+s.dataset.i;if(!L.turn[i])return;openKP(i)});
+/* keypad: add (i=null) or fix dart i */
+let kpI=null,kpM=1;
+function openKP(i){
+  if(!L)return;if(i==null&&(L.done||L.over)){$('#bChange').focus();return}
+  kpI=i;const h=i!=null?L.turn[i]:null;kpM=h&&h.m>=1&&h.n!==25?h.m:1;sel=i;render();drawKP();$('#kpov').hidden=false;
+}
+function drawKP(){
+  const h=kpI!=null?L.turn[kpI]:null;
+  $('#kp').innerHTML=`<h3>${h?`${kpI+1}本目を修正<span class="hint">　いま：${esc(label(h))}${h.src==='cam'?'（カメラ判定）':''}</span>`:`${L.turn.length+1}本目を入力`}</h3>
+   <div class="mul">${['シングル','ダブル','トリプル'].map((t,k)=>`<button type="button" data-mul="${k+1}" aria-pressed="${kpM===k+1}">${t}</button>`).join('')}</div>
+   <div class="t${kpM}"><div class="nums">${Array.from({length:20},(_,k)=>`<button type="button" data-n="${k+1}">${k+1}</button>`).join('')}</div></div>
+   <div class="bulls"><button type="button" class="ob" data-b="o">OUTER BULL</button><button type="button" class="ib" data-b="i">INNER BULL</button><button type="button" data-b="m">MISS</button></div>
+   <div class="bts">${h?'<button type="button" data-k="del">この1本を削除</button><button type="button" data-k="board">ボードで選ぶ</button>':''}<button type="button" data-k="close">閉じる</button></div>`;
+}
+function kpApply(hit){
+  $('#kpov').hidden=true;hit.src='key';
+  if(kpI!=null){const old=L.turn[kpI];if(old&&old.x!=null&&hit.n===hitAt(old.x,old.y).n&&hit.m===hitAt(old.x,old.y).m){hit.x=old.x;hit.y=old.y;hit.src=old.src}replace(kpI,hit)}
+  else{sel=null;throwDart(hit)}
+}
+$('#kp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+  if(D.mul){kpM=+D.mul;drawKP()}
+  else if(D.n)kpApply({n:+D.n,m:kpM});
+  else if(D.b)kpApply(D.b==='m'?{n:0,m:0}:{n:25,m:1,inner:D.b==='i'});
+  else if(D.k==='del'){$('#kpov').hidden=true;replace(kpI,null)}
+  else if(D.k==='board'){$('#kpov').hidden=true;render();$('#board').scrollIntoView({block:'center',behavior:'smooth'})}
+  else if(D.k==='close'){$('#kpov').hidden=true;sel=null;render()}});
+$('#kpov').addEventListener('click',e=>{if(e.target.id==='kpov'){$('#kpov').hidden=true;sel=null;render()}});
+$('#bKey').onclick=()=>openKP(null);
+$('#bMiss').onclick=()=>{if(sel!=null&&L.turn[sel])replace(sel,{n:0,m:0});else throwDart({n:0,m:0})};
+$('#bUndo').onclick=undoLast;
+$('#bChange').onclick=()=>{if(L&&L.done)legEnd();else nextPlayer(true)};
+document.addEventListener('keydown',e=>{if($('#game').hidden||e.target.tagName==='INPUT')return;
+  if(e.key==='Enter'){e.preventDefault();$('#bChange').click()}if(e.key==='Backspace')undoLast();if(e.key==='i')openKP(null);if(e.key==='0')$('#bMiss').click()});
+
+/* ---------- image recognition ---------- */
+function solve(A,b){const n=b.length;for(let i=0;i<n;i++){let m=i;for(let r=i+1;r<n;r++)if(Math.abs(A[r][i])>Math.abs(A[m][i]))m=r;[A[i],A[m]]=[A[m],A[i]];[b[i],b[m]]=[b[m],b[i]];
+  for(let r=i+1;r<n;r++){const f=A[r][i]/A[i][i];for(let c=i;c<n;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i]}}
+  const x=new Array(n);for(let i=n-1;i>=0;i--){let s=b[i];for(let c=i+1;c<n;c++)s-=A[i][c]*x[c];x[i]=s/A[i][i]}return x}
+function homog(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}return[...solve(A,b),1]}
+const ap=(H,x,y)=>{const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w]};
+const TGT=[[0,-1],[1,0],[0,1],[-1,0]],TLAB=['20','6','3','11'];
+
+const PW=320,pc=document.createElement('canvas'),px=pc.getContext('2d',{willReadFrequently:true});
+const cam={mode:'manual',stream:null,img:null,H:null,Hi:null,PH:240,mask:null,mi:null,ref:null,prev:null,empty:null,phase:'throw',stable:0,evald:false,pending:false,timer:0,tips:[],
+  srcEl(){return this.mode==='live'?(this.stream?$('#vid'):null):this.img},
+  dims(){const s=this.srcEl();if(!s)return null;const w=s.videoWidth||s.naturalWidth||s.width,h=s.videoHeight||s.naturalHeight||s.height;return w&&h?[w,h]:null}};
+function computeH(){cam.H=S.cal?homog(S.cal,TGT):null;cam.Hi=S.cal?homog(TGT,S.cal):null;cam.mask=null}
+function buildMask(){const PH=cam.PH,m=[];for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const[u,v]=ap(cam.H,(x+.5)/PW,(y+.5)/PH);if(u*u+v*v<=1.44)m.push(y*PW+x)}cam.mi=Int32Array.from(m);cam.mask=true}
+function grab(){
+  const s=cam.srcEl(),d=cam.dims();if(!s||!d)return null;
+  const PH=Math.round(PW*d[1]/d[0]);if(PH!==cam.PH){cam.PH=PH;cam.mask=null;cam.ref=cam.prev=cam.empty=null}
+  pc.width=PW;pc.height=PH;px.drawImage(s,0,0,PW,PH);const D=px.getImageData(0,0,PW,PH).data,n=PW*PH,g=new Float32Array(n),o=new Float32Array(n);
+  for(let i=0,j=0;i<n;i++,j+=4)g[i]=.299*D[j]+.587*D[j+1]+.114*D[j+2];
+  for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const i=y*PW+x;o[i]=(g[i-PW-1]+g[i-PW]+g[i-PW+1]+g[i-1]+g[i]+g[i+1]+g[i+PW-1]+g[i+PW]+g[i+PW+1])/9}
+  if(cam.H&&!cam.mask)buildMask();
+  return o;
+}
+function diffCount(a,b,out){let c=0;const t=S.sens,mi=cam.mi;for(let k=0;k<mi.length;k++){const i=mi[k];if(Math.abs(a[i]-b[i])>t){c++;if(out)out[i]=1}}return c}
+function blobs(D){
+  const PH=cam.PH,tmp=new Uint8Array(D.length),dil=new Uint8Array(D.length),lab=new Int32Array(D.length),out=[],RD=3;
+  for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){if(!D[y*PW+x])continue;for(let k=Math.max(0,x-RD);k<=Math.min(PW-1,x+RD);k++)tmp[y*PW+k]=1}
+  for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){if(!tmp[y*PW+x])continue;for(let k=Math.max(0,y-RD);k<=Math.min(PH-1,y+RD);k++)dil[k*PW+x]=1}
+  let id=0;
+  for(let i=0;i<dil.length;i++){if(!dil[i]||lab[i])continue;id++;const st=[i],px2=[];lab[i]=id;
+    while(st.length){const j=st.pop();if(D[j])px2.push(j);const x=j%PW,y=(j/PW)|0;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const X=x+dx,Y=y+dy;if(X<0||Y<0||X>=PW||Y>=PH)continue;const k=Y*PW+X;if(dil[k]&&!lab[k]){lab[k]=id;st.push(k)}}}
+    if(px2.length>=3){const xs=px2.map(j=>j%PW),ys=px2.map(j=>(j/PW)|0);out.push({p:px2,b:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]})}}
+  /* thin shafts break into pieces: join near pieces, and small pieces up to 30px away */
+  for(let again=true;again;){again=false;
+    for(let i=0;i<out.length&&!again;i++)for(let j=i+1;j<out.length;j++){const A=out[i].b,B=out[j].b,gx=Math.max(0,B[0]-A[2],A[0]-B[2]),gy=Math.max(0,B[1]-A[3],A[1]-B[3]);
+      const gp=Math.hypot(gx,gy),sm=Math.min(out[i].p.length,out[j].p.length);if(gp<=12||(gp<=30&&sm<S.minPix*3)){A[0]=Math.min(A[0],B[0]);A[1]=Math.min(A[1],B[1]);A[2]=Math.max(A[2],B[2]);A[3]=Math.max(A[3],B[3]);out[i].p=out[i].p.concat(out[j].p);out.splice(j,1);again=true;break}}}
+  return out.map(o=>o.p).filter(p=>p.length>=S.minPix).sort((a,b)=>b.length-a.length);
+}
+function tipOf(pix){
+  const PH=cam.PH,P=pix.map(i=>[i%PW+.5,((i/PW)|0)+.5]),n=P.length;
+  let mx=0,my=0;P.forEach(([x,y])=>{mx+=x;my+=y});mx/=n;my/=n;
+  const toB=([x,y])=>ap(cam.H,x/PW,y/PH);
+  const avg=a=>{let x=0,y=0;a.forEach(p=>{x+=p[0];y+=p[1]});return[x/a.length,y/a.length]};
+  let mode=S.tip;
+  if(mode==='auto'){
+    let a=0,b=0,c=0;P.forEach(([x,y])=>{a+=(x-mx)**2;b+=(x-mx)*(y-my);c+=(y-my)**2});a/=n;b/=n;c/=n;
+    const l1=(a+c)/2+Math.sqrt(((a-c)/2)**2+b*b),l2=(a+c)/2-Math.sqrt(((a-c)/2)**2+b*b);
+    let vx=Math.abs(b)>1e-9?b:(a>=c?1:0),vy=Math.abs(b)>1e-9?l1-a:(a>=c?0:1);const vl=Math.hypot(vx,vy);vx/=vl;vy/=vl;
+    const t=P.map(([x,y])=>(x-mx)*vx+(y-my)*vy),t0=Math.min(...t),t1=Math.max(...t),Lg=t1-t0;
+    if(Lg>5&&Math.sqrt(l1/Math.max(l2,.01))>1.8){
+      const nA=t.filter(v=>v<t0+.3*Lg).length,nB=t.filter(v=>v>t1-.3*Lg).length;
+      const end=nA<=nB?P.filter((p,i)=>t[i]<t0+1.5):P.filter((p,i)=>t[i]>t1-1.5);
+      return toB(avg(end));
+    }
+    mode='low';
+  }
+  if(mode==='center')return toB([mx,my]);
+  const B=P.map(toB).sort((p,q)=>mode==='low'?q[1]-p[1]:p[1]-q[1]);
+  return avg(B.slice(0,Math.min(3,B.length)));
+}
+function isEmpty(f){return diffCount(f,cam.empty)<Math.max(S.minPix*2,cam.mi.length*.003)}
+function setSt(a,b){$('#camSt').textContent=a;$('#camSub').textContent=b||''}
+function evaluate(f){
+  if(cam.phase==='takeout'){
+    if(isEmpty(f)){cam.phase='throw';cam.ref=f;cam.empty=f;cam.tips=[];
+      const auto=cam.pending&&S.auto&&L&&!L.done&&L.over;cam.pending=false;
+      if(auto)nextPlayer(false);setSt('投げてください','ボードが空になりました')}
+    else setSt('ダーツを抜いてください',cam.pending&&S.auto?'抜き終わると自動でCHANGEします':'');
+    return;
+  }
+  if(!L||L.done||L.over)return;
+  const D=new Uint8Array(PW*cam.PH),c=diffCount(f,cam.ref,D);
+  if(c<S.minPix){cam.ref=f;return}
+  if(c>cam.mi.length*.12){cam.ref=f;setSt('大きな変化を検出','人やカメラが動いた可能性。ずれた場合は「基準をリセット」');return}
+  const bl=blobs(D).slice(0,3-L.turn.length);
+  bl.forEach(b=>{const[x,y]=tipOf(b),h=hitAt(x,y);h.src='cam';cam.tips.push([x,y]);throwDart(h)});
+  cam.ref=f;
+  if(bl.length)setSt('検出：'+L.turn.slice(-bl.length).map(label).join(' / '),'違っていたら枠をタップ→ボードで修正');
+}
+function tick(){
+  if(!$('#calib').hidden||!cam.H)return;
+  const f=grab();if(!f)return;drawPrev();
+  if(!cam.ref){cam.ref=cam.prev=cam.empty=f;setSt('投げてください','基準画像を登録しました');return}
+  const moving=diffCount(f,cam.prev)>S.minPix;cam.prev=f;
+  if(moving){cam.stable=0;cam.evald=false;return}
+  if(++cam.stable>=3&&!cam.evald){cam.evald=true;evaluate(f)}
+}
+function wire(ctx,H,map,col,w){
+  const R=S.ring;ctx.strokeStyle=col;ctx.lineWidth=w;
+  [R.bo,R.ti,R.to,R.di,1].forEach(r=>{ctx.beginPath();for(let k=0;k<=72;k++){const a=k/72*Math.PI*2,[u,v]=ap(H,r*Math.sin(a),-r*Math.cos(a)),[X,Y]=map(u,v);k?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke()});
+  for(let i=0;i<20;i++){const a=(i*18-9)*Math.PI/180,[u0,v0]=ap(H,R.bo*Math.sin(a),-R.bo*Math.cos(a)),[u1,v1]=ap(H,Math.sin(a),-Math.cos(a));ctx.beginPath();ctx.moveTo(...map(u0,v0));ctx.lineTo(...map(u1,v1));ctx.stroke()}
+}
+function drawPrev(){
+  const cv=$('#camPrev'),x=cv.getContext('2d'),s=cam.srcEl(),d=cam.dims();x.fillStyle='#000';x.fillRect(0,0,cv.width,cv.height);if(!s||!d)return;
+  const k=Math.min(cv.width/d[0],cv.height/d[1]),w=d[0]*k,h=d[1]*k,ox=(cv.width-w)/2,oy=(cv.height-h)/2;x.drawImage(s,ox,oy,w,h);
+  const mp=(u,v)=>[ox+u*w,oy+v*h];
+  if(cam.Hi){wire(x,cam.Hi,mp,'#12955b99',1);cam.tips.forEach(([bx,by],i)=>{const[u,v]=ap(cam.Hi,bx,by),[X,Y]=mp(u,v);x.fillStyle='#fff';x.strokeStyle='#e3262f';x.lineWidth=2;x.beginPath();x.arc(X,Y,5,0,7);x.fill();x.stroke()})}
+}
+cam.setMode=function(m){
+  this.mode=m;clearInterval(this.timer);if(this.stream){this.stream.getTracks().forEach(t=>t.stop());this.stream=null}
+  this.ref=this.prev=this.empty=null;this.phase='throw';computeH();
+  $('#campanel').hidden=m==='manual';$('#bShot').hidden=m!=='photo';
+  if(m==='live')startLive();else if(m==='photo')setSt(this.img?'写真モード':'写真モード：まず空のボードを撮影',S.cal?'スマホは三脚などで固定してください':'最初の写真でキャリブレーションします');
+};
+async function startLive(){
+  setSt('カメラを起動中…');
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('nomedia');
+    const vc=cam.devId?{deviceId:{exact:cam.devId}}:{facingMode:{ideal:'environment'}};
+    cam.stream=await navigator.mediaDevices.getUserMedia({video:{...vc,width:{ideal:1280},height:{ideal:720}},audio:false});
+    try{cam.devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');$('#bFlip').hidden=cam.devs.length<2;cam.devId=cam.stream.getVideoTracks()[0].getSettings().deviceId||cam.devId}catch(e){}
+    const v=$('#vid');v.srcObject=cam.stream;await v.play();
+    if(!S.cal)openCalib();else setSt('準備中…');
+    cam.timer=setInterval(tick,110);
+  }catch(e){setSt('この画面ではカメラを使えません',location.protocol==='https:'||location.hostname==='localhost'?'ブラウザのカメラ許可を確認してください。写真モードやタップ入力はそのまま使えます。':'HTTPSで公開したページかlocalhostで開いてください。写真モードやタップ入力はそのまま使えます。')}
+}
+cam.reopen=function(){if(this.mode!=='manual'&&this.phase==='takeout'&&L&&!L.over){this.phase='throw';this.pending=false;setSt('投げてください','')}};
+cam.legStart=function(){this.tips=[];this.pending=false;if(this.mode!=='manual'&&this.empty){this.phase='takeout';this.evald=false}};
+cam.turnOver=function(){if(this.mode==='manual')return;this.phase='takeout';this.pending=true;this.evald=false;setSt('ダーツを抜いてください',S.auto?'抜き終わると自動でCHANGEします':'抜いたらCHANGEを押してください')};
+cam.changed=function(manual){if(this.mode==='manual')return;if(manual)this.pending=false;if(this.empty&&this.phase!=='takeout'){this.phase='takeout';this.evald=false}this.tips=[]};
+$('#bRef').onclick=()=>{cam.ref=cam.prev=cam.empty=null;cam.phase='throw';cam.tips=[];if(cam.mode==='photo'){setSt('次の写真を基準にします','空のボードを撮影してください')}};
+$('#bCal').onclick=()=>openCalib();
+$('#bShot').onclick=()=>$('#fPhoto').click();
+$('#bFlip').onclick=()=>{if(!cam.devs||cam.devs.length<2)return;const k=cam.devs.findIndex(d=>d.deviceId===cam.devId);cam.devId=cam.devs[(k+1)%cam.devs.length].deviceId;cam.setMode('live')};
+/* keep the phone screen on during a game */
+let wl=null;const wake=async()=>{try{if('wakeLock' in navigator&&!$('#game').hidden&&document.visibilityState==='visible'&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}}catch(e){}};
+document.addEventListener('visibilitychange',wake);
+if('serviceWorker' in navigator&&location.protocol==='https:'&&window.top===window){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+$('#fPhoto').addEventListener('change',e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;const im=new Image();
+  im.onload=()=>{cam.img=im;if(!S.cal){openCalib();return}
+    const g=grab();if(!g)return;drawPrev();
+    if(!cam.ref||!cam.empty){cam.ref=cam.prev=cam.empty=g;setSt('基準写真を登録しました','投げたら撮影してください');return}
+    evaluate(g);drawPrev()};
+  im.src=URL.createObjectURL(f);
+});
+
+/* calibration */
+let cp=[],drag=-1,calRaf=0,lastPtr=null;
+const RNG=[['ti','トリプル内側',.5,.7],['to','トリプル外側',.55,.75],['di','ダブル内側',.88,.99],['bo','アウターブル',.05,.14],['bi','インナーブル',.02,.07]];
+function rngUI(){
+  $('#rngs').innerHTML=RNG.map(([k,l,a,b])=>`<label for="r_${k}">${l}</label><output id="o_${k}">${(S.ring[k]*100).toFixed(1)}</output><input type="range" id="r_${k}" min="${a}" max="${b}" step=".001" value="${S.ring[k]}">`).join('')+
+   `<label for="r_sens">判定のしきい値（明るさ差）</label><output id="o_sens">${S.sens}</output><input type="range" id="r_sens" min="10" max="60" step="1" value="${S.sens}">
+    <label for="r_min">最小サイズ（ピクセル）</label><output id="o_min">${S.minPix}</output><input type="range" id="r_min" min="4" max="40" step="1" value="${S.minPix}">`;
+  $('#tipMode').value=S.tip;
+}
+$('#rngs').addEventListener('input',e=>{const k=e.target.id.slice(2),v=+e.target.value;
+  if(k==='sens'){S.sens=v;$('#o_sens').textContent=v}else if(k==='min'){S.minPix=v;$('#o_min').textContent=v}else{S.ring[k]=v;$('#o_'+k).textContent=(v*100).toFixed(1)}save()});
+$('#tipMode').onchange=e=>{S.tip=e.target.value;save()};
+function openCalib(){
+  if(!cam.dims()){alertBox('カメラ映像か写真がありません','設定で「ライブカメラ」か「写真」を選び、映像を出してからキャリブレーションしてください。');return}
+  cp=S.cal?S.cal.map(p=>[...p]):[];rngUI();$('#calib').hidden=false;calLoop();
+}
+function alertBox(t,m){$('#mbox').innerHTML=`<h2 style="font-size:26px">${esc(t)}</h2><p>${esc(m)}</p><div class="bts"><button type="button" class="pri" id="okb">OK</button></div>`;$('#modal').hidden=false;$('#okb').onclick=closeModal}
+function calRect(){const cv=$('#calCv'),d=cam.dims(),W=cv.clientWidth,H=cv.clientHeight,k=Math.min(W/d[0],H/d[1]);return{W,H,w:d[0]*k,h:d[1]*k,ox:(W-d[0]*k)/2,oy:(H-d[1]*k)/2}}
+function calLoop(){
+  cancelAnimationFrame(calRaf);if($('#calib').hidden)return;
+  const cv=$('#calCv'),dpr=devicePixelRatio||1,r=calRect();
+  if(cv.width!==Math.round(r.W*dpr)){cv.width=Math.round(r.W*dpr);cv.height=Math.round(r.H*dpr)}
+  const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.fillStyle='#000';x.fillRect(0,0,r.W,r.H);
+  const s=cam.srcEl();x.drawImage(s,r.ox,r.oy,r.w,r.h);
+  const mp=(u,v)=>[r.ox+u*r.w,r.oy+v*r.h];
+  if(cp.length===4)wire(x,homog(TGT,cp),mp,'#3fe08f',1.5);
+  cp.forEach((p,i)=>{const[X,Y]=mp(...p);x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.arc(X,Y,9,0,7);x.stroke();x.beginPath();x.moveTo(X-14,Y);x.lineTo(X+14,Y);x.moveTo(X,Y-14);x.lineTo(X,Y+14);x.stroke();
+    x.font='700 16px Oswald,sans-serif';x.fillStyle='#e3262f';x.fillText(TLAB[i],X+12,Y-10)});
+  if(drag>=0&&lastPtr){const[X,Y]=mp(...cp[drag]),Z=3,R=70,cx=R+12,cy=R+12;x.save();x.beginPath();x.arc(cx,cy,R,0,7);x.clip();
+    x.drawImage(cv,(X-R/Z)*dpr,(Y-R/Z)*dpr,2*R/Z*dpr,2*R/Z*dpr,cx-R,cy-R,2*R,2*R);x.restore();x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();
+    x.beginPath();x.moveTo(cx-10,cy);x.lineTo(cx+10,cy);x.moveTo(cx,cy-10);x.lineTo(cx,cy+10);x.strokeStyle='#e3262f';x.stroke()}
+  $('#calMsg').textContent=cp.length<4?`${cp.length+1}点目：「${TLAB[cp.length]}」のダブル外側の線をタップ`:'緑の線とボードの線を合わせて「完了」';
+  $('#calDone').disabled=cp.length<4;
+  calRaf=requestAnimationFrame(calLoop);
+}
+const toN=e=>{const r=calRect(),b=$('#calCv').getBoundingClientRect();return[(e.clientX-b.left-r.ox)/r.w,(e.clientY-b.top-r.oy)/r.h]};
+$('#calCv').addEventListener('pointerdown',e=>{const p=toN(e),r=calRect();let best=-1,bd=28;
+  cp.forEach((q,i)=>{const dd=Math.hypot((q[0]-p[0])*r.w,(q[1]-p[1])*r.h);if(dd<bd){bd=dd;best=i}});
+  if(best<0&&cp.length<4){cp.push(p);best=cp.length-1}
+  drag=best;lastPtr=p;if(drag>=0)$('#calCv').setPointerCapture(e.pointerId)});
+$('#calCv').addEventListener('pointermove',e=>{if(drag<0)return;const p=toN(e);cp[drag]=[Math.min(1,Math.max(0,p[0])),Math.min(1,Math.max(0,p[1]))];lastPtr=p});
+$('#calCv').addEventListener('pointerup',()=>{drag=-1;lastPtr=null});
+$('#calReset').onclick=()=>cp=[];
+$('#calSteel').onclick=()=>{S.ring={...STEEL};save();rngUI()};
+$('#calDone').onclick=()=>{S.cal=cp.map(p=>[...p]);save();computeH();$('#calib').hidden=true;drawBoard();if(L)render();
+  cam.ref=cam.prev=cam.empty=null;cam.phase='throw';
+  if(cam.mode==='photo'&&cam.img){const g=grab();if(g){cam.ref=cam.prev=cam.empty=g;drawPrev();setSt('基準写真を登録しました','投げたら撮影してください')}}};
+
+/* expose pure logic for tests */
+window.__darts={hitAt,route,homog,ap,S,award:()=>award(),throwDart,setL:(m,l)=>{M=m;L=l},getL:()=>L,newLegFor:(q)=>{S.queue=q;M={legs:q,i:0,wins:S.players.map(()=>0)};newLeg();return L},next:()=>nextPlayer(true)};
+
+/* boot */
+function start(data){
+  if(data&&data.L&&data.M){M=data.M;L=data.L;TS=data.TS;M.rs=M.rs||S.players.map(()=>0);M.rn=M.rn||S.players.map(()=>0);L.p.forEach(q=>q.pos=q.pos||[]);$('#setup').hidden=true;$('#game').hidden=false;$('#bHome').hidden=false;drawBoard();cam.setMode(S.input);render()}
+  else showSetup();
+}
+try{window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{})}catch(e){start({})}
+}
+</script>
+</body>
+</html>
