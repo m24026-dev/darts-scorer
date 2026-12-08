@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ダーツ自動スコア</title>
-<meta name="claude:search" content="ダーツの点数を自動で計算するスコアボード。カメラや写真で的に刺さったダーツを画像認識して得点を判定し、タップや数字キーパッドで入力・修正もでき、結果画面では刺さった位置の散らばりと中心からの平均距離（レンジ）を表示する。スマホのホーム画面に追加して使えるWebアプリ。01、クリケット、カウントアップ、メドレーを複数人で対戦でき、LOW TONやHAT TRICKなどのアワードで演出と効果音が鳴る。黒地に赤と緑のダーツボード配色のアーケード風画面。">
+<meta name="claude:search" content="ダーツの点数を自動で計算するスコアボード。プレイヤーを登録して対戦結果を端末に記録し、PPD・MPR・レンジ・アワード数などのスタッツを推移グラフと履歴で見られる。カメラや写真で的に刺さったダーツを画像認識して得点を判定し、タップや数字キーパッドで入力・修正もでき、結果画面では刺さった位置の散らばりと中心からの平均距離（レンジ）を表示する。スマホのホーム画面に追加して使えるWebアプリ。01、クリケット、カウントアップ、メドレーを複数人で対戦でき、LOW TONやHAT TRICKなどのアワードで演出と効果音が鳴る。黒地に赤と緑のダーツボード配色のアーケード風画面。">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -43,11 +43,11 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
 .logo{display:flex;align-items:center;gap:10px;font-family:Oswald,sans-serif;font-weight:700;font-size:22px;letter-spacing:.02em}
 .logo svg{width:30px;height:30px}
 .top .acts{display:flex;gap:8px;flex:none}
-@media(max-width:520px){.logo{font-size:18px;white-space:nowrap}.top .acts button{padding:0 10px;font-size:14px}}
+@media(max-width:520px){.logo .lt{display:none}.logo{font-size:18px;white-space:nowrap}.top .acts button{padding:0 10px;font-size:14px}}
 </style>
 <header class="top">
-  <div class="logo"><svg viewBox="-1 -1 2 2"><circle r="1" fill="#111"/><circle r=".8" fill="var(--red)"/><circle r=".62" fill="var(--crm)"/><circle r=".42" fill="var(--grn)"/><circle r=".2" fill="var(--red)"/></svg>DARTS SCORER</div>
-  <div class="acts"><button id="bCam" type="button">カメラ設定</button><button id="bHome" type="button" hidden>メニュー</button></div>
+  <div class="logo"><svg viewBox="-1 -1 2 2"><circle r="1" fill="#111"/><circle r=".8" fill="var(--red)"/><circle r=".62" fill="var(--crm)"/><circle r=".42" fill="var(--grn)"/><circle r=".2" fill="var(--red)"/></svg><span class="lt">DARTS SCORER</span></div>
+  <div class="acts"><button id="bStats" type="button">スタッツ</button><button id="bCam" type="button">カメラ設定</button><button id="bHome" type="button" hidden>メニュー</button></div>
 </header>
 
 <style>
@@ -68,6 +68,10 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
 .game{border:1px solid var(--ln);border-radius:12px;padding:12px;background:var(--pn2);display:flex;flex-direction:column;gap:8px}
 .game b{font-family:Oswald,sans-serif;font-size:22px;letter-spacing:.02em}
 .game .sel{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;align-items:center;font-size:14px;color:var(--mu)}
+.roster{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:0 14px 0 6px}
+.chip i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:700 14px Oswald,sans-serif;font-style:normal;background:#0f0f12;color:var(--mu)}
+.chip[aria-pressed=true]{background:var(--crm);color:#111;border-color:var(--crm);font-weight:700}.chip[aria-pressed=true] i{background:var(--red);color:#fff}
 .queue{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
 .queue li{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border-radius:10px;background:#101014;border:1px solid var(--ln)}
 .queue li span{flex:1}.queue li i{font-style:normal;color:var(--mu);font:600 14px Oswald,sans-serif;width:22px}
@@ -81,7 +85,11 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
 <section id="setup">
   <h1>ダーツ自動スコア<small>的をカメラで読み取って点数を計算。読み取れなかった時はボードをタップすれば入力・修正できます。</small></h1>
   <div style="display:flex;flex-direction:column;gap:20px">
-    <div class="card"><h2>プレイヤー</h2><div id="plist"></div><button id="pAdd" type="button">＋ プレイヤーを追加</button></div>
+    <div class="card"><h2>プレイヤー</h2>
+      <p class="hint" style="margin:0 0 10px">登録したプレイヤーを押して対戦に入れます。押した順に投げます（最大8人）。</p>
+      <div class="roster" id="roster"></div>
+      <div class="prow" style="margin-top:12px"><input type="text" id="newName" maxlength="12" placeholder="新しいプレイヤーの名前" aria-label="新しいプレイヤーの名前"><button type="button" id="pAdd">登録</button></div>
+    </div>
     <div class="card"><h2>設定</h2>
       <div class="opt"><span>ブル</span><div class="seg3" id="oBull"><button type="button" data-v="fat">ファット（50）</button><button type="button" data-v="sep">セパレート（25/50）</button></div></div>
       <div class="opt"><span>ボードの大きさ（レンジ計算用）</span><div class="seg3" id="oBd"><button type="button" data-v="340">スティール 34cm</button><button type="button" data-v="394">ソフト 15.5インチ</button></div></div>
@@ -182,6 +190,34 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
     </div>
   </div>
 </section>
+
+<style>
+#stats{max-width:1180px;margin:0 auto;padding:clamp(18px,3vw,32px) max(16px,3vw);display:flex;flex-direction:column;gap:16px}
+#stats h1{margin:0;font-size:clamp(28px,4vw,40px);line-height:1.1}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.kpi{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:12px 14px}
+.kpi small{display:block;color:var(--mu);font-size:13px}.kpi b{font:700 clamp(28px,4vw,38px)/1.1 Oswald,sans-serif;font-variant-numeric:tabular-nums}.kpi span{color:var(--mu);font-size:13px;margin-left:4px}
+.aw{display:flex;flex-wrap:wrap;gap:8px}.aw span{background:var(--pn2);border:1px solid var(--ln);border-radius:10px;padding:6px 10px;font:600 15px Oswald,sans-serif}.aw span b{color:var(--crm);margin-left:6px}
+.trend{position:relative;height:240px}.trend svg{position:absolute;inset:0;width:100%;height:100%}
+.trend text{font:500 12px Oswald,sans-serif;fill:var(--mu)}
+.scroll{overflow-x:auto}
+.hist td.x{width:44px;padding:4px}.hist td.x button{min-height:36px;padding:0 10px}
+.win{color:#3fd18c;font-weight:700}
+@media(max-width:600px){.hist thead{display:none}.hist tr{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;padding:8px 10px;border-top:1px solid var(--ln)}.hist td{border:0;padding:0!important;text-align:left!important}
+ .hist td[data-l]::before{content:attr(data-l);color:var(--mu);font-size:12px;margin-right:4px}.hist td.d{flex-basis:100%;color:var(--mu);font-size:13px}.hist td.x{margin-left:auto;width:auto}}.lose{color:var(--mu)}
+.mgmt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.box textarea{width:100%;min-height:160px;font:13px/1.4 ui-monospace,monospace;background:#0f0f12;color:var(--ink);border:1px solid var(--ln);border-radius:10px;padding:8px}
+</style>
+<section id="stats" hidden>
+  <h1>スタッツ</h1>
+  <div class="roster" id="stP"></div>
+  <div id="stBody"></div>
+  <div class="card"><h2>データ管理</h2>
+    <div class="mgmt"><input type="text" id="stName" maxlength="12" aria-label="プレイヤー名"><button type="button" id="stRename">名前を変更</button><button type="button" id="stDel">このプレイヤーを削除</button></div>
+    <div class="mgmt" style="margin-top:10px"><button type="button" id="stExp">バックアップを書き出す</button><button type="button" id="stImp">バックアップを読み込む</button></div>
+    <p class="hint">記録はこの端末のブラウザに保存されます。機種変更や別の端末で使うときは、バックアップを書き出して読み込んでください。</p>
+  </div>
+</section>
 </main>
 <input type="file" id="fPhoto" accept="image/*" capture="environment" hidden>
 <video id="vid" playsinline muted hidden></video>
@@ -251,6 +287,16 @@ const S={players:['プレイヤー1','プレイヤー2'],queue:[{t:'01',start:50
   bull:'fat',bd:340,input:'manual',sound:true,voice:true,auto:true,ring:{...STEEL},cal:null,sens:26,minPix:10,tip:'auto'};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+/* registered players and saved results live in this browser */
+const RK='dartscorer.roster',HK='dartscorer.history';
+const ld=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
+let ROSTER=ld(RK)||[],HIST=ld(HK)||[];
+const saveR=()=>{try{localStorage.setItem(RK,JSON.stringify(ROSTER))}catch(e){}},saveH=()=>{try{localStorage.setItem(HK,JSON.stringify(HIST))}catch(e){}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+if(!ROSTER.length){ROSTER=S.players.map(n=>({id:uid(),name:n}));saveR()}
+if(!Array.isArray(S.sel))S.sel=ROSTER.slice(0,2).map(r=>r.id);
+S.sel=S.sel.filter(id=>ROSTER.some(r=>r.id===id));
+const pname=id=>(ROSTER.find(r=>r.id===id)||{}).name||'?';
 
 /* ---------- scoring basics ---------- */
 const val=h=>h.n===25?(S.bull==='fat'||h.inner?50:25):h.n*h.m;
@@ -346,7 +392,7 @@ function award(){
 function afterTurn(){
   let a=null;
   if(L.bust){banner('BUST');sfx('bust')}else a=award();
-  if(a)showAward(a);
+  if(a){const p=L.p[L.cur];p.aw=p.aw||{};p.aw[a[0]]=(p.aw[a[0]]||0)+1;showAward(a)}
   cam.turnOver();
   if(L.done)setTimeout(legEnd,a?2700:700);
 }
@@ -487,7 +533,7 @@ const closeModal=()=>$('#modal').hidden=true;
 const rmm=()=>S.bd/2;
 const rng=pos=>pos.length?pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0)/pos.length*rmm():null;
 const fmtR=v=>v==null?'–':Math.round(v)+'mm';
-function uncount(){M.wins[L.winner]--;L.p.forEach((q,i)=>{M.rs[i]-=q.pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0);M.rn[i]-=q.pos.length});M.counted=false}
+function uncount(){if(M.rec){HIST=HIST.filter(r=>r.id!==M.rec);saveH();M.rec=null}M.wins[L.winner]--;L.p.forEach((q,i)=>{M.rs[i]-=q.pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0);M.rn[i]-=q.pos.length});M.counted=false}
 function scatter(q){
   const R=S.ring,r=rng(q.pos),rr=r==null?0:r/rmm();
   return`<svg viewBox="-1.12 -1.12 2.24 2.24" aria-hidden="true"><circle r="1.1" fill="#0c0c0e"/>${[1,R.di,R.to,R.ti,R.bo].map(v=>`<circle r="${v}" fill="none" stroke="#3a3a44" stroke-width=".012"/>`).join('')}
@@ -495,9 +541,14 @@ function scatter(q){
    ${rr?`<circle r="${rr}" fill="#e3262f22" stroke="var(--red)" stroke-width=".018" stroke-dasharray=".05 .035"/>`:''}
    ${q.pos.map(([x,y])=>`<circle cx="${x}" cy="${y}" r=".035" fill="var(--crm)" stroke="#000" stroke-width=".01"/>`).join('')}<circle r=".018" fill="var(--grn)"/></svg>`;
 }
+function recordLeg(){
+  if(!M.pids)return;const d=L.d,mm=S.bd/2;
+  const rec={id:uid(),t:Date.now(),g:d.t,label:legName(d),n:L.p.length,p:L.p.map((q,i)=>({pid:M.pids[i],name:S.players[i],win:i===L.winner,darts:q.darts,tot:q.tot,mk:q.mk,score:d.t==='cricket'?q.pts:q.score,rs:+(q.pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0)*mm).toFixed(1),rn:q.pos.length,aw:q.aw||{}}))};
+  HIST.push(rec);saveH();M.rec=rec.id;
+}
 function legEnd(){
   if(!L.done)return;
-  if(!M.counted){M.wins[L.winner]=(M.wins[L.winner]||0)+1;L.p.forEach((q,i)=>{M.rs[i]+=q.pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0);M.rn[i]+=q.pos.length});M.counted=true}
+  if(!M.counted){M.wins[L.winner]=(M.wins[L.winner]||0)+1;L.p.forEach((q,i)=>{M.rs[i]+=q.pos.reduce((s,[x,y])=>s+Math.hypot(x,y),0);M.rn[i]+=q.pos.length});M.counted=true;recordLeg()}
   sfx('win');say('Game shot');
   const d=L.d,last=M.i>=M.legs.length-1;
   const rows=L.p.map((q,i)=>`<tr><td>${esc(S.players[i])}</td><td class="n">${d.t==='cricket'?q.pts:q.score}</td><td class="num">${d.t==='cricket'?(q.darts?(q.mk/q.darts*3).toFixed(2):'–'):(q.darts?(q.tot/q.darts).toFixed(2):'–')}</td><td class="num">${fmtR(rng(q.pos))}</td><td class="num">${M.wins[i]||0}</td></tr>`).join('');
@@ -506,29 +557,30 @@ function legEnd(){
   if(last){const mx=Math.max(...S.players.map((_,i)=>M.wins[i]||0)),ws=S.players.filter((_,i)=>(M.wins[i]||0)===mx);extra=`<p style="font-size:18px;margin:14px 0 4px"><b>マッチ勝者：${ws.map(esc).join('・')}</b>（${mx}レッグ）</p><p class="hint" style="margin:0">マッチ通算レンジ：${S.players.map((n,i)=>esc(n)+' '+fmtR(M.rn[i]?M.rs[i]/M.rn[i]*rmm():null)).join('　')}</p>`}
   $('#mbox').innerHTML=`<div class="hint">LEG ${M.i+1}/${M.legs.length}　${esc(legName(d))}</div><h2>${esc(S.players[L.winner])} WIN</h2>
    <div class="tbl" style="margin-top:12px"><table><thead><tr><th>プレイヤー</th><th>${d.t==='01'?'残り':'点'}</th><th>${d.t==='cricket'?'MPR':'PPD'}</th><th>レンジ</th><th>レッグ</th></tr></thead><tbody>${rows}</tbody></table></div>${sc}<p class="hint" style="margin:8px 0 0">レンジ＝刺さった位置からボード中心までの平均距離（カメラかボードのタップで記録した本のみ。点線の円が平均）。</p>${extra}
-   <div class="bts"><button type="button" data-m="undo">最後の1本を取り消す</button>${last?'<button type="button" data-m="again">同じ設定でもう一度</button><button type="button" data-m="menu">メニューへ</button>':'<button type="button" class="pri" data-m="next">次のレッグへ</button>'}</div>`;
+   <div class="bts"><button type="button" data-m="undo">最後の1本を取り消す</button>${last?'<button type="button" data-m="stats">スタッツを見る</button><button type="button" data-m="again">同じ設定でもう一度</button><button type="button" data-m="menu">メニューへ</button>':'<button type="button" class="pri" data-m="next">次のレッグへ</button>'}</div>`;
   $('#modal').hidden=false;
 }
 $('#mbox').addEventListener('click',e=>{const m=e.target.dataset.m;if(!m)return;
   if(m==='undo')undoLast();
   if(m==='next'){closeModal();M.i++;M.counted=false;newLeg()}
   if(m==='again'){closeModal();startMatch()}
-  if(m==='menu'){closeModal();showSetup()}});
+  if(m==='menu'){closeModal();showSetup()}
+  if(m==='stats'){closeModal();stPid=M.pids?.[L.winner]||stPid;showStats()}});
 
 /* ---------- setup screen ---------- */
 function seg(id,v,fn){const el=$(id);const set=x=>el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(x)));set(v);
   el.onclick=e=>{const b=e.target.closest('button');if(!b)return;fn(b.dataset.v);set(b.dataset.v);save()}}
 function renderSetup(){
-  $('#plist').innerHTML=S.players.map((n,i)=>`<div class="prow"><span class="dot">${i+1}</span><input type="text" id="pn${i}" value="${esc(n)}" maxlength="12" aria-label="プレイヤー${i+1}の名前"><button type="button" data-del="${i}" ${S.players.length<2?'disabled':''} aria-label="削除">×</button></div>`).join('');
-  $('#pAdd').disabled=S.players.length>=8;
+  $('#roster').innerHTML=ROSTER.length?ROSTER.map(r=>{const k=S.sel.indexOf(r.id);return`<button type="button" class="chip" data-pid="${esc(r.id)}" aria-pressed="${k>=0}"><i>${k>=0?k+1:'+'}</i>${esc(r.name)}</button>`}).join(''):'<span class="hint">まだプレイヤーがいません。下で登録してください。</span>';
   $('#queue').innerHTML=S.queue.length?S.queue.map((d,i)=>`<li><i>${i+1}</i><span>${esc(legName(d))}${limOf(d)?`<span class="hint">　${limOf(d)}R</span>`:''}</span><button type="button" data-q="${i}" aria-label="外す">×</button></li>`).join(''):'<li><span class="hint">ゲームを追加してください</span></li>';
-  $('#bStart').disabled=!S.queue.length;
+  $('#bStart').disabled=!S.queue.length||!S.sel.length;
   const inp={manual:'ボードをタップして入力します。',live:'ライブカメラ：HTMLを直接ブラウザで開いたとき（HTTPSかlocalhost）に使えます。',photo:'写真：スマホを固定し、1本投げるごと（または3本まとめて）撮影して判定します。'}[S.input];
   $('#startNote').textContent=inp;
 }
-$('#plist').addEventListener('input',e=>{const i=+e.target.id.slice(2);S.players[i]=e.target.value;save()});
-$('#plist').addEventListener('click',e=>{const i=e.target.dataset.del;if(i==null)return;S.players.splice(+i,1);save();renderSetup()});
-$('#pAdd').onclick=()=>{S.players.push('プレイヤー'+(S.players.length+1));save();renderSetup()};
+$('#roster').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const id=b.dataset.pid,k=S.sel.indexOf(id);
+  if(k>=0)S.sel.splice(k,1);else if(S.sel.length<8)S.sel.push(id);save();renderSetup()});
+function addPlayer(){const n=$('#newName').value.trim();if(!n)return;const r={id:uid(),name:n};ROSTER.push(r);saveR();if(S.sel.length<8)S.sel.push(r.id);save();$('#newName').value='';renderSetup()}
+$('#pAdd').onclick=addPlayer;$('#newName').addEventListener('keydown',e=>{if(e.key==='Enter')addPlayer()});
 $('#queue').addEventListener('click',e=>{const i=e.target.dataset.q;if(i==null)return;S.queue.splice(+i,1);save();renderSetup()});
 document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{const t=b.dataset.add;
   S.queue.push(t==='01'?{t,start:+$('#g01s').value,in:$('#g01i').value,out:$('#g01o').value,rounds:+$('#g01r').value}:t==='cricket'?{t,rounds:+$('#gcr').value}:{t});save();renderSetup()});
@@ -540,15 +592,80 @@ seg('#oInput',S.input,v=>{S.input=v;renderSetup()});
 seg('#oSound',S.sound?1:0,v=>S.sound=v==='1');
 seg('#oVoice',S.voice?1:0,v=>S.voice=v==='1');
 seg('#oAuto',S.auto?1:0,v=>S.auto=v==='1');
-function showSetup(){$('#setup').hidden=false;$('#game').hidden=true;$('#bHome').hidden=true;renderSetup()}
+function show(id){['setup','game','stats'].forEach(k=>$('#'+k).hidden=k!==id);$('#bHome').hidden=id==='setup';window.scrollTo(0,0)}
+function showSetup(){show('setup');renderSetup()}
 function startMatch(){
-  S.players=S.players.map((n,i)=>n.trim()||'プレイヤー'+(i+1));save();
-  M={legs:S.queue.map(d=>({...d})),i:0,wins:S.players.map(()=>0),rs:S.players.map(()=>0),rn:S.players.map(()=>0),counted:false};
-  $('#setup').hidden=true;$('#game').hidden=false;$('#bHome').hidden=false;
+  S.players=S.sel.map(pname);save();
+  M={pids:S.sel.slice(),legs:S.queue.map(d=>({...d})),i:0,wins:S.players.map(()=>0),rs:S.players.map(()=>0),rn:S.players.map(()=>0),counted:false};
+  show('game');
   drawBoard();cam.setMode(S.input);newLeg();
 }
 $('#bStart').onclick=()=>{ac();startMatch();wake()};
-$('#bHome').onclick=()=>{closeModal();showSetup()};
+$('#bHome').onclick=()=>{closeModal();if(!$('#stats').hidden&&L&&!L.done&&M){show('game');return}showSetup()};
+/* ---------- stats ---------- */
+let stPid=null,stMet=null;
+const fmtD=t=>{const d=new Date(t);return`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+const GN={'01':'01','cricket':'クリケット','countup':'カウントアップ'};
+function rowsOf(pid){return HIST.filter(r=>r.p.some(x=>x.pid===pid)).sort((a,b)=>b.t-a.t).map(r=>({r,me:r.p.find(x=>x.pid===pid)}))}
+const METS={ppd:{l:'01 PPD',g:'01',v:m=>m.darts?m.tot/m.darts:null,f:v=>v.toFixed(2)},mpr:{l:'クリケット MPR',g:'cricket',v:m=>m.darts?m.mk/m.darts*3:null,f:v=>v.toFixed(2)},
+  cu:{l:'カウントアップ',g:'countup',v:m=>m.tot,f:v=>Math.round(v)},rng:{l:'レンジ',g:null,v:m=>m.rn?m.rs/m.rn:null,f:v=>Math.round(v)+'mm'}};
+function showStats(){show('stats');if(!ROSTER.some(r=>r.id===stPid))stPid=(ROSTER[0]||{}).id||null;renderStats()}
+function renderStats(){
+  $('#stP').innerHTML=ROSTER.map(r=>`<button type="button" class="chip" data-pid="${esc(r.id)}" aria-pressed="${r.id===stPid}"><i>${HIST.filter(h=>h.p.some(x=>x.pid===r.id)).length}</i>${esc(r.name)}</button>`).join('')||'<span class="hint">プレイヤーが登録されていません。</span>';
+  $('#stName').value=stPid?pname(stPid):'';
+  if(!stPid){$('#stBody').innerHTML='';return}
+  const rows=rowsOf(stPid),multi=rows.filter(x=>x.r.n>1),wins=multi.filter(x=>x.me.win).length;
+  const sum=(g,f)=>rows.filter(x=>!g||x.r.g===g).reduce((s,x)=>s+f(x.me),0);
+  const d01=sum('01',m=>m.darts),dcr=sum('cricket',m=>m.darts),cus=rows.filter(x=>x.r.g==='countup'),rn=sum(null,m=>m.rn);
+  const aw={};rows.forEach(x=>Object.entries(x.me.aw||{}).forEach(([k,v])=>aw[k]=(aw[k]||0)+v));
+  const k=(l,v,sub)=>`<div class="kpi"><small>${l}</small><b>${v}</b>${sub?`<span>${sub}</span>`:''}</div>`;
+  const avail=Object.keys(METS).filter(m=>rows.some(x=>(!METS[m].g||x.r.g===METS[m].g)&&METS[m].v(x.me)!=null));
+  if(!avail.includes(stMet))stMet=avail[0]||null;
+  $('#stBody').innerHTML=!rows.length?'<div class="card"><p style="margin:0">まだ記録がありません。このプレイヤーで対戦すると、レッグが終わるたびに自動で記録されます。</p></div>':`
+   <div class="kpis">${k('レッグ数',rows.length)}${k('勝率',multi.length?Math.round(wins/multi.length*100)+'%':'–',multi.length?`${wins}勝${multi.length-wins}敗`:'対戦なし')}
+    ${k('01 PPD',d01?(sum('01',m=>m.tot)/d01).toFixed(2):'–',d01?d01+'本':'')}${k('クリケット MPR',dcr?(sum('cricket',m=>m.mk)/dcr*3).toFixed(2):'–',dcr?dcr+'本':'')}
+    ${k('カウントアップ平均',cus.length?Math.round(cus.reduce((s,x)=>s+x.me.tot,0)/cus.length):'–',cus.length?'最高 '+Math.max(...cus.map(x=>x.me.tot)):'')}${k('レンジ',rn?Math.round(sum(null,m=>m.rs)/rn)+'mm':'–',rn?rn+'本の平均':'')}</div>
+   <div class="card"><h2>アワード</h2><div class="aw">${Object.keys(aw).length?Object.entries(aw).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`<span>${esc(n)}<b>${v}</b></span>`).join(''):'<span class="hint" style="border:0;background:none">まだありません</span>'}</div></div>
+   <div class="card"><h2>推移（直近30レッグ）</h2><div class="seg3" id="stMet">${avail.map(m=>`<button type="button" data-v="${m}" aria-pressed="${m===stMet}">${METS[m].l}</button>`).join('')}</div><div class="trend" id="trend"><svg></svg></div></div>
+   <div class="card"><h2>履歴</h2><div class="tbl scroll"><table class="hist"><thead><tr><th>日時</th><th>ゲーム</th><th>結果</th><th>点・残り</th><th>PPD/MPR</th><th>レンジ</th><th></th></tr></thead><tbody>
+    ${rows.slice(0,100).map(({r,me})=>`<tr><td class="d">${fmtD(r.t)}</td><td>${esc(r.label)}${r.n>1?`<span class="hint"> ${r.n}人</span>`:''}</td><td class="${me.win?'win':'lose'}">${r.n>1?(me.win?'勝ち':'負け'):'練習'}</td><td class="num" data-l="${r.g==='01'?'残り':'点'}">${esc(me.score)}</td>
+     <td class="num" data-l="${r.g==='cricket'?'MPR':'PPD'}">${r.g==='cricket'?(me.darts?(me.mk/me.darts*3).toFixed(2):'–'):(me.darts?(me.tot/me.darts).toFixed(2):'–')}</td><td class="num" data-l="レンジ">${me.rn?Math.round(me.rs/me.rn)+'mm':'–'}</td><td class="x"><button type="button" data-rid="${esc(r.id)}" aria-label="この記録を削除">×</button></td></tr>`).join('')}</tbody></table></div></div>`;
+  drawTrend();
+}
+function drawTrend(){
+  const box=$('#trend');if(!box||!stMet)return;const sv=box.querySelector('svg'),W=box.clientWidth,H=box.clientHeight,M2=METS[stMet];
+  const pts=rowsOf(stPid).filter(x=>!M2.g||x.r.g===M2.g).map(x=>M2.v(x.me)).filter(v=>v!=null).slice(0,30).reverse();
+  if(!pts.length){sv.innerHTML='';return}
+  let lo=Math.min(...pts),hi=Math.max(...pts);if(hi===lo){hi+=1;lo=Math.max(0,lo-1)}const pad=(hi-lo)*.1;lo-=pad;hi+=pad;
+  const L2=44,R2=12,T=14,B=24,x=i=>L2+(pts.length<2?(W-L2-R2)/2:i*(W-L2-R2)/(pts.length-1)),y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  const avg=pts.reduce((s,v)=>s+v,0)/pts.length;
+  sv.innerHTML=`${[hi-pad,lo+pad].map(v=>`<line x1="${L2}" x2="${W-R2}" y1="${y(v)}" y2="${y(v)}" stroke="#2c2c34"/><text x="${L2-6}" y="${y(v)+4}" text-anchor="end">${M2.f(v)}</text>`).join('')}
+   <line x1="${L2}" x2="${W-R2}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--crm)" stroke-dasharray="4 4" opacity=".6"/><text x="${W-R2}" y="${y(avg)-6}" text-anchor="end">平均 ${M2.f(avg)}</text>
+   <polyline points="${pts.map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linejoin="round"/>
+   ${pts.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="${i===pts.length-1?5:3}" fill="${i===pts.length-1?'var(--crm)':'var(--red)'}"/>`).join('')}
+   <text x="${L2}" y="${H-6}">古い</text><text x="${W-R2}" y="${H-6}" text-anchor="end">最新 ${M2.f(pts[pts.length-1])}</text>`;
+}
+const stRO=new ResizeObserver(()=>{if(!$('#stats').hidden)drawTrend()});stRO.observe($('#stats'));
+$('#bStats').onclick=()=>{closeModal();showStats()};
+$('#stP').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;stPid=b.dataset.pid;renderStats()});
+$('#stBody').addEventListener('click',e=>{const m=e.target.closest('#stMet button');if(m){stMet=m.dataset.v;renderStats();return}
+  const x=e.target.closest('[data-rid]');if(x)confirmBox('この記録を削除しますか？','削除すると元に戻せません。',()=>{HIST=HIST.filter(r=>r.id!==x.dataset.rid);saveH();renderStats()})});
+$('#stRename').onclick=()=>{const n=$('#stName').value.trim(),r=ROSTER.find(r=>r.id===stPid);if(!n||!r)return;r.name=n;saveR();renderStats()};
+$('#stDel').onclick=()=>{const r=ROSTER.find(r=>r.id===stPid);if(!r)return;confirmBox(`${r.name} を削除しますか？`,'プレイヤーの登録を消します。このプレイヤーの対戦記録は相手側の履歴に残ります。',()=>{ROSTER=ROSTER.filter(x=>x.id!==r.id);S.sel=S.sel.filter(id=>id!==r.id);HIST=HIST.filter(h=>h.p.some(x=>x.pid!==r.id)||h.n>1);saveR();saveH();save();stPid=null;showStats()})};
+function confirmBox(t,m,ok){$('#mbox').innerHTML=`<h2 style="font-size:24px">${esc(t)}</h2><p>${esc(m)}</p><div class="bts"><button type="button" id="cbNo">やめる</button><button type="button" class="pri" id="cbOk">削除する</button></div>`;$('#modal').hidden=false;$('#cbNo').onclick=closeModal;$('#cbOk').onclick=()=>{closeModal();ok()}}
+$('#stExp').onclick=()=>{const j=JSON.stringify({app:'dartscorer',v:1,roster:ROSTER,history:HIST});
+  $('#mbox').innerHTML=`<h2 style="font-size:24px">バックアップ</h2><p class="hint">プレイヤー${ROSTER.length}人、記録${HIST.length}件。ファイルに保存するか、テキストをコピーしてメモなどに残してください。</p><textarea id="bkT" readonly aria-label="バックアップのデータ"></textarea><div class="bts"><button type="button" id="bkC">コピー</button>${window.top===window?'<button type="button" id="bkS">ファイルに保存</button>':''}<button type="button" class="pri" id="bkX">閉じる</button></div>`;
+  $('#bkT').value=j;$('#modal').hidden=false;$('#bkX').onclick=closeModal;
+  $('#bkC').onclick=async()=>{try{await navigator.clipboard.writeText(j);$('#bkC').textContent='コピーしました'}catch(e){$('#bkT').select();$('#bkC').textContent='選択しました。長押しでコピー'}};
+  if($('#bkS'))$('#bkS').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j],{type:'application/json'}));const d=new Date();a.download=`darts-backup-${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}.json`;document.body.appendChild(a);a.click();a.remove()}catch(e){}}};
+$('#stImp').onclick=()=>{
+  $('#mbox').innerHTML=`<h2 style="font-size:24px">バックアップを読み込む</h2><p class="hint">書き出したファイルを選ぶか、テキストを貼り付けてください。いまある記録に追加されます（同じ記録は重複しません）。</p><input type="file" id="bkF" accept=".json,application/json"><textarea id="bkI" aria-label="バックアップのテキスト" style="margin-top:8px"></textarea><p id="bkM" class="hint"></p><div class="bts"><button type="button" id="bkX">閉じる</button><button type="button" class="pri" id="bkGo">読み込む</button></div>`;
+  $('#modal').hidden=false;$('#bkX').onclick=closeModal;
+  $('#bkF').onchange=async e=>{const f=e.target.files[0];if(f)$('#bkI').value=await f.text()};
+  $('#bkGo').onclick=()=>{try{const d=JSON.parse($('#bkI').value);if(d.app!=='dartscorer'||!Array.isArray(d.roster)||!Array.isArray(d.history))throw 0;
+    let a=0,b=0;d.roster.forEach(r=>{if(r&&r.id&&!ROSTER.some(x=>x.id===r.id)){ROSTER.push({id:String(r.id),name:String(r.name||'?').slice(0,12)});a++}});
+    const num=v=>Number.isFinite(+v)?+v:0;d.history.forEach(h=>{if(h&&h.id&&Array.isArray(h.p)&&['01','cricket','countup'].includes(h.g)&&!HIST.some(x=>x.id===String(h.id))){HIST.push({id:String(h.id),t:num(h.t),g:h.g,label:String(h.label||'').slice(0,40),n:num(h.n),p:h.p.map(x=>({pid:String(x.pid),name:String(x.name||'').slice(0,12),win:!!x.win,darts:num(x.darts),tot:num(x.tot),mk:num(x.mk),score:num(x.score),rs:num(x.rs),rn:num(x.rn),aw:Object.fromEntries(Object.entries(x.aw||{}).map(([k,v])=>[String(k).slice(0,30),num(v)]))}))});b++}});saveR();saveH();
+    $('#bkM').textContent=`プレイヤー${a}人、記録${b}件を追加しました。`;renderStats()}catch(e){$('#bkM').textContent='読み込めませんでした。書き出したデータか確認してください。'}}};
 document.addEventListener('pointerdown',()=>ac(),{once:true});
 
 /* game controls */
@@ -795,11 +912,11 @@ $('#calDone').onclick=()=>{S.cal=cp.map(p=>[...p]);save();computeH();$('#calib')
   if(cam.mode==='photo'&&cam.img){const g=grab();if(g){cam.ref=cam.prev=cam.empty=g;drawPrev();setSt('基準写真を登録しました','投げたら撮影してください')}}};
 
 /* expose pure logic for tests */
-window.__darts={hitAt,route,homog,ap,S,award:()=>award(),throwDart,setL:(m,l)=>{M=m;L=l},getL:()=>L,newLegFor:(q)=>{S.queue=q;M={legs:q,i:0,wins:S.players.map(()=>0)};newLeg();return L},next:()=>nextPlayer(true)};
+window.__darts={hitAt,route,homog,ap,S,award:()=>award(),throwDart,setL:(m,l)=>{M=m;L=l},getL:()=>L,newLegFor:(q)=>{S.queue=q;M={pids:S.sel.slice(0,S.players.length),legs:q,i:0,wins:S.players.map(()=>0),rs:S.players.map(()=>0),rn:S.players.map(()=>0)};newLeg();return L},next:()=>nextPlayer(true)};
 
 /* boot */
 function start(data){
-  if(data&&data.L&&data.M){M=data.M;L=data.L;TS=data.TS;M.rs=M.rs||S.players.map(()=>0);M.rn=M.rn||S.players.map(()=>0);L.p.forEach(q=>q.pos=q.pos||[]);$('#setup').hidden=true;$('#game').hidden=false;$('#bHome').hidden=false;drawBoard();cam.setMode(S.input);render()}
+  if(data&&data.L&&data.M){M=data.M;L=data.L;TS=data.TS;M.rs=M.rs||S.players.map(()=>0);M.rn=M.rn||S.players.map(()=>0);L.p.forEach(q=>q.pos=q.pos||[]);show('game');drawBoard();cam.setMode(S.input);render()}
   else showSetup();
 }
 try{window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{})}catch(e){start({})}
