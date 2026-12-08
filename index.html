@@ -147,7 +147,11 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
 .mk{width:26px;height:26px;vertical-align:middle}
 .wins{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}.wins i{width:8px;height:8px;border-radius:50%;background:var(--grn)}
 .bwrap{position:relative;width:min(100%,calc(100svh - 120px));min-width:min(100%,300px);aspect-ratio:1;margin:0 auto}
-#board{width:100%;height:100%;display:block;touch-action:manipulation;cursor:crosshair}
+#board{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#board .pv{pointer-events:none;fill:#fff;fill-opacity:.55;stroke:#fff;stroke-width:.012}
+.bub{position:absolute;z-index:5;pointer-events:none;transform:translate(-50%,-100%);min-width:92px;padding:6px 14px;border-radius:14px;background:#000e;border:2px solid var(--crm);text-align:center;font:700 34px/1.1 Oswald,sans-serif;box-shadow:0 8px 24px #000a}
+.bub.t3{color:#ff5a61;border-color:var(--red)}.bub.t2{color:#3fd18c;border-color:var(--grn)}.bub.mi{color:var(--mu);border-color:var(--ln)}
+.bub small{display:block;font:500 12px 'Zen Kaku Gothic New',sans-serif;color:var(--mu)}
 #board .flash{animation:fl .5s ease-out forwards;pointer-events:none}
 @keyframes fl{0%{opacity:.9}100%{opacity:0}}
 .campanel{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:12px;display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px;align-items:start}
@@ -165,11 +169,11 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
     <div class="cur" id="cur"></div>
     <div class="slots" id="slots"></div>
     <div class="ctrl"><button type="button" id="bUndo">取り消し</button><button type="button" id="bKey">入力</button><button type="button" id="bMiss">MISS</button><button type="button" class="grn" id="bChange">CHANGE</button></div>
-    <p class="hint">ボードのタップか「入力」で記録。認識や入力が違ったら、その本の「修正」を押して直せます。</p>
+    <p class="hint">ボードを押すと判定が大きく出ます。指をずらして、離した所で記録。トリプルとダブルは押しやすいように太く表示しています。違ったら「修正」で直せます。</p>
     <div class="tbl" id="tbl"></div>
   </div>
   <div class="gr">
-    <div class="bwrap"><svg id="board" viewBox="-1.28 -1.28 2.56 2.56" aria-label="ダーツボード"></svg></div>
+    <div class="bwrap"><svg id="board" viewBox="-1.28 -1.28 2.56 2.56" aria-label="ダーツボード"></svg><div class="bub" id="bub" hidden></div></div>
     <div class="campanel" id="campanel" hidden>
       <canvas id="camPrev" width="320" height="240"></canvas>
       <div><div class="st" id="camSt">カメラ停止中</div><div class="hint" id="camSub"></div>
@@ -404,30 +408,36 @@ function render(pop){
     $('#tbl').innerHTML=`<table><thead><tr><th>プレイヤー</th><th>${d.t==='01'?'残り':'合計'}</th><th>PPD</th><th>レッグ</th></tr></thead><tbody>
      ${L.p.map((q,i)=>`<tr class="${i===L.cur?'me':''}"><td>${esc(S.players[i])}</td><td class="n">${q.score}</td><td class="num">${q.darts?(q.tot/q.darts).toFixed(2):'–'}</td><td class="num">${M.wins[i]||0}</td></tr>`).join('')}</tbody></table>`;
   }
-  const mk=$('#marks');mk.innerHTML=L.turn.map((h,i)=>h.x==null?'':`<g transform="translate(${h.x} ${h.y})"><circle r=".045" fill="#fff" stroke="#000" stroke-width=".012"/><text y=".018" text-anchor="middle" font-size=".055" font-family="Oswald" font-weight="700" fill="#000">${i+1}</text></g>`).join('');
+  const mk=$('#marks');mk.innerHTML=L.turn.map((h,i)=>h.x==null?'':`<g transform="translate(${toDisp(h.x,h.y).join(' ')})"><circle r=".045" fill="#fff" stroke="#000" stroke-width=".012"/><text y=".018" text-anchor="middle" font-size=".055" font-family="Oswald" font-weight="700" fill="#000">${i+1}</text></g>`).join('');
   $('#bChange').textContent=L.done?'結果':'CHANGE';
   try{window.claude?.hot?.snapshot?.(()=>({M,L,TS}))}catch(e){}
 }
 
 /* board svg */
 const pt=(r,a)=>[r*Math.sin(a*Math.PI/180),-r*Math.cos(a*Math.PI/180)];
+/* the tap board draws the triple and double rings wide; taps are mapped back to the real board */
+const DR={bi:.06,bo:.15,ti:.5,to:.66,di:.83};
+function remap(x,y,from,to){const r=Math.hypot(x,y);if(!r)return[0,0];const A=[0,from.bi,from.bo,from.ti,from.to,from.di,1],B=[0,to.bi,to.bo,to.ti,to.to,to.di,1];
+  let rr=r>1?1+(r-1):r;if(r<=1)for(let k=1;k<A.length;k++)if(r<=A[k]){rr=B[k-1]+(r-A[k-1])/(A[k]-A[k-1])*(B[k]-B[k-1]);break}return[x*rr/r,y*rr/r]}
+const toReal=(x,y)=>remap(x,y,DR,S.ring),toDisp=(x,y)=>remap(x,y,S.ring,DR);
+function region(h){if(!h.n)return'';const R=DR;
+  if(h.n===25)return`<circle r="${h.inner&&S.bull==='sep'?R.bi:R.bo}"/>`;
+  const i=SEG.indexOf(h.n),a0=i*18-9,r=h.m===2?[R.di,1]:h.m===3?[R.ti,R.to]:(h.x!=null&&Math.hypot(h.x,h.y)>S.ring.to?[R.to,R.di]:[R.bo,R.ti]);
+  return`<path d="${sector(r[0],r[1],a0,a0+18)}"/>`}
 function sector(r0,r1,a0,a1){const[a,b]=pt(r1,a0),[c,e]=pt(r1,a1),[f,g]=pt(r0,a1),[h,i]=pt(r0,a0);return`M${a} ${b}A${r1} ${r1} 0 0 1 ${c} ${e}L${f} ${g}A${r0} ${r0} 0 0 0 ${h} ${i}Z`}
 function drawBoard(){
-  const R=S.ring;let s=`<circle r="1.27" fill="#151515"/><circle r="1.27" fill="none" stroke="#2a2a2a" stroke-width=".02"/>`;
+  const R=DR;let s=`<circle r="1.27" fill="#151515"/><circle r="1.27" fill="none" stroke="#2a2a2a" stroke-width=".02"/>`;
   SEG.forEach((n,i)=>{const a0=i*18-9,a1=a0+18,dk=i%2===0,sc=dk?'#161616':'var(--crm)',rc=dk?'var(--red)':'var(--grn)';
     s+=`<path d="${sector(R.bo,R.ti,a0,a1)}" fill="${sc}"/><path d="${sector(R.ti,R.to,a0,a1)}" fill="${rc}"/><path d="${sector(R.to,R.di,a0,a1)}" fill="${sc}"/><path d="${sector(R.di,1,a0,a1)}" fill="${rc}"/>`;
     const[x,y]=pt(1.135,i*18);s+=`<text x="${x}" y="${y+.045}" text-anchor="middle" font-size=".13" font-family="Oswald" font-weight="700" fill="#f3efe6">${n}</text>`});
   s+=`<circle r="${R.bo}" fill="var(--grn)"/><circle r="${R.bi}" fill="var(--red)"/>`;
   [R.bo,R.ti,R.to,R.di,1].forEach(r=>s+=`<circle r="${r}" fill="none" stroke="#9a9a9a" stroke-width=".006"/>`);
   for(let i=0;i<20;i++){const[a,b]=pt(R.bo,i*18-9),[c,e]=pt(1,i*18-9);s+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${e}" stroke="#9a9a9a" stroke-width=".006"/>`}
-  s+=`<g id="fx"></g><g id="marks"></g>`;
+  s+=`<g id="fx"></g><g id="marks"></g><g id="pv" class="pv"></g>`;
   $('#board').innerHTML=s;
 }
 function flash(h){
-  if(h.n===undefined||!h.n)return;const R=S.ring,g=$('#fx');let d;
-  if(h.n===25)d=`<circle class="flash" r="${h.inner&&S.bull==='sep'?R.bi:R.bo}" fill="#fff"/>`;
-  else{const i=SEG.indexOf(h.n),a0=i*18-9,r=h.m===2?[R.di,1]:h.m===3?[R.ti,R.to]:(h.x!=null&&Math.hypot(h.x,h.y)>R.to?[R.to,R.di]:[R.bo,R.ti]);d=`<path class="flash" d="${sector(r[0],r[1],a0,a0+18)}" fill="#fff"/>`}
-  g.innerHTML=d;
+  if(h.n===undefined||!h.n)return;$('#fx').innerHTML=`<g class="flash" fill="#fff">${region(h)}</g>`;
 }
 
 /* ---------- sound ---------- */
@@ -542,11 +552,27 @@ $('#bHome').onclick=()=>{closeModal();showSetup()};
 document.addEventListener('pointerdown',()=>ac(),{once:true});
 
 /* game controls */
-$('#board').addEventListener('click',e=>{
-  if(!L)return;const sv=$('#board'),p=sv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(sv.getScreenCTM().inverse());
-  const h=hitAt(q.x,q.y);h.src='tap';
-  if(sel!=null&&L.turn[sel])replace(sel,h);else throwDart(h);
-});
+/* press, see the call large, slide to adjust, release to record */
+let press=null;
+function hitFrom(e){const sv=$('#board'),p=sv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const q=p.matrixTransform(sv.getScreenCTM().inverse());
+  if(Math.hypot(q.x,q.y)>1.28)return null;const[x,y]=toReal(q.x,q.y),h=hitAt(x,y);h.src='tap';return h}
+function preview(e){
+  const h=hitFrom(e),b=$('#bub'),w=$('.bwrap').getBoundingClientRect();
+  if(!h){$('#pv').innerHTML='';b.hidden=true;press.h=null;return}
+  const lab=label(h);if(press.lab!==lab){press.lab=lab;try{navigator.vibrate?.(6)}catch(_){}}
+  press.h=h;$('#pv').innerHTML=region(h);
+  b.className='bub '+(!h.n?'mi':h.n===25?'':h.m===3?'t3':h.m===2?'t2':'');
+  b.innerHTML=`${esc(lab)}<small>${sel!=null&&L.turn[sel]?(sel+1)+'本目を修正':'離して記録'}</small>`;
+  const x=Math.min(Math.max(e.clientX-w.left,56),w.width-56),y=Math.max(e.clientY-w.top-(e.pointerType==='mouse'?24:64),60);
+  b.style.left=x+'px';b.style.top=y+'px';b.hidden=false;
+}
+const endPress=()=>{press=null;$('#pv').innerHTML='';$('#bub').hidden=true};
+$('#board').addEventListener('pointerdown',e=>{if(!L||L.done)return;e.preventDefault();ac();press={id:e.pointerId,lab:null,h:null};try{$('#board').setPointerCapture(e.pointerId)}catch(_){}preview(e)});
+$('#board').addEventListener('pointermove',e=>{if(press&&press.id===e.pointerId)preview(e)});
+$('#board').addEventListener('pointerup',e=>{if(!press||press.id!==e.pointerId)return;const h=press.h;endPress();if(!h)return;
+  if(sel!=null&&L.turn[sel])replace(sel,h);else throwDart(h)});
+$('#board').addEventListener('pointercancel',endPress);
+$('#board').addEventListener('contextmenu',e=>e.preventDefault());
 $('#slots').addEventListener('click',e=>{const s=e.target.closest('.slot');if(!s)return;const i=+s.dataset.i;if(!L.turn[i])return;openKP(i)});
 /* keypad: add (i=null) or fix dart i */
 let kpI=null,kpM=1;
