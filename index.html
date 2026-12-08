@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ダーツ自動スコア</title>
-<meta name="claude:search" content="ダーツの点数を自動で計算するスコアボード。プレイヤーを登録して対戦結果を端末に記録し、PPD・MPR・レンジ・アワード数などのスタッツを推移グラフと履歴で見られる。カメラや写真で的に刺さったダーツを画像認識して得点を判定し、タップや数字キーパッドで入力・修正もでき、結果画面では刺さった位置の散らばりと中心からの平均距離（レンジ）を表示する。スマホのホーム画面に追加して使えるWebアプリ。01、クリケット、カウントアップ、メドレーを複数人で対戦でき、LOW TONやHAT TRICKなどのアワードで演出と効果音が鳴る。黒地に赤と緑のダーツボード配色のアーケード風画面。">
+<meta name="claude:search" content="ダーツの点数を自動で計算するスコアボード。ボードをタップする入力のほか、シングル・ダブル・トリプルと数字のボタンだけで入力するモードもある。プレイヤーを登録して対戦結果を端末に記録し、PPD・MPR・レンジ・アワード数などのスタッツを推移グラフと履歴で見られる。カメラや写真で的に刺さったダーツを画像認識して得点を判定し、タップや数字キーパッドで入力・修正もでき、結果画面では刺さった位置の散らばりと中心からの平均距離（レンジ）を表示する。スマホのホーム画面に追加して使えるWebアプリ。01、クリケット、カウントアップ、メドレーを複数人で対戦でき、LOW TONやHAT TRICKなどのアワードで演出と効果音が鳴る。黒地に赤と緑のダーツボード配色のアーケード風画面。">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b0b0d">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -162,13 +162,30 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
 .bub small{display:block;font:500 12px 'Zen Kaku Gothic New',sans-serif;color:var(--mu)}
 #board .flash{animation:fl .5s ease-out forwards;pointer-events:none}
 @keyframes fl{0%{opacity:.9}100%{opacity:0}}
+.padsel{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.padsel button[aria-pressed=true]{background:var(--crm);color:#111;border-color:var(--crm);font-weight:700}
+.pad{display:flex;flex-direction:column;gap:8px}
+.pad .mr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pad .mr button{min-height:56px;font:700 20px Oswald,'Zen Kaku Gothic New',sans-serif}
+.pad .mr button[data-m="2"][aria-pressed=true]{background:var(--grn);border-color:var(--grn)}
+.pad .mr button[data-m="3"][aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.pad .mr button[data-m="1"][aria-pressed=true]{background:var(--crm);color:#111;border-color:var(--crm)}
+.pad .ns{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.pad .ns.cr{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pad .ns button{min-height:clamp(52px,8vh,72px);padding:0;font:700 clamp(22px,3.4vw,30px) Oswald,sans-serif}
+.pad .ns.m2 button{color:#4fe09a}.pad .ns.m3 button{color:#ff6b72}
+.pad .bl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pad .bl button{min-height:60px;padding:0 4px;font:700 17px Oswald,'Zen Kaku Gothic New',sans-serif}
+.pad .bl .ob{background:var(--grn);border-color:var(--grn)}.pad .bl .ib{background:var(--red);border-color:var(--red)}
+.pad button:active{transform:scale(.96)}
+.ctrl.two{grid-template-columns:1fr 1fr}.ctrl.two #bKey,.ctrl.two #bMiss{display:none}
 .campanel{background:var(--pn);border:1px solid var(--ln);border-radius:14px;padding:12px;display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:12px;align-items:start}
 .campanel canvas{width:100%;aspect-ratio:4/3;background:#000;border-radius:8px;display:block}
 .campanel .st{font-weight:700}.campanel .bts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .campanel .bts button{min-height:40px;padding:0 12px;font-size:14px}
 @media(min-width:861px){.gr:has(#campanel:not([hidden])) .bwrap{width:min(100%,calc(100svh - 330px))}}
 @media(max-width:860px){#game{grid-template-columns:minmax(0,1fr);display:flex;flex-direction:column}.gl,.gr{display:contents}
- .info{order:1}.cur{order:2}.slots{order:3}.bwrap{order:4}.ctrl{order:5}.hint{order:6}.tbl{order:7}.campanel{order:8}.bwrap{width:100%}}
+ .info{order:1}.cur{order:2}.slots{order:3}.padsel,.pad,.bwrap{order:4}.ctrl{order:5}.hint{order:6}.tbl{order:7}.campanel{order:8}.bwrap{width:100%}}
 @media(max-width:520px){.campanel{grid-template-columns:minmax(0,1fr)}.cur .big{font-size:84px}}
 </style>
 <section id="game" hidden>
@@ -177,10 +194,12 @@ select,input[type=text]{min-height:44px;font-size:16px;padding:0 10px;border-rad
     <div class="cur" id="cur"></div>
     <div class="slots" id="slots"></div>
     <div class="ctrl"><button type="button" id="bUndo">取り消し</button><button type="button" id="bKey">入力</button><button type="button" id="bMiss">MISS</button><button type="button" class="grn" id="bChange">CHANGE</button></div>
-    <p class="hint">ボードを押すと判定が大きく出ます。指をずらして、離した所で記録。トリプルとダブルは押しやすいように太く表示しています。違ったら「修正」で直せます。</p>
+    <p class="hint" id="hint">ボードを押すと判定が大きく出ます。指をずらして、離した所で記録。トリプルとダブルは押しやすいように太く表示しています。違ったら「修正」で直せます。</p>
     <div class="tbl" id="tbl"></div>
   </div>
   <div class="gr">
+    <div class="padsel" id="padSel" role="group" aria-label="入力のしかた"><button type="button" data-v="board">ボードで入力</button><button type="button" data-v="keys">ボタンで入力</button></div>
+    <div class="pad" id="pad" hidden></div>
     <div class="bwrap"><svg id="board" viewBox="-1.28 -1.28 2.56 2.56" aria-label="ダーツボード"></svg><div class="bub" id="bub" hidden></div></div>
     <div class="campanel" id="campanel" hidden>
       <canvas id="camPrev" width="320" height="240"></canvas>
@@ -284,7 +303,7 @@ const CR=[20,19,18,17,16,15,25];
 const STEEL={bi:6.35/170,bo:15.9/170,ti:99/170,to:107/170,di:162/170};
 const KEY='dartscorer.v1';
 const S={players:['プレイヤー1','プレイヤー2'],queue:[{t:'01',start:501,in:'open',out:'open',rounds:15},{t:'cricket',rounds:15},{t:'01',start:501,in:'open',out:'open',rounds:15}],
-  bull:'fat',bd:340,input:'manual',sound:true,voice:true,auto:true,ring:{...STEEL},cal:null,sens:26,minPix:10,tip:'auto'};
+  bull:'fat',bd:340,pad:'board',input:'manual',sound:true,voice:true,auto:true,ring:{...STEEL},cal:null,sens:26,minPix:10,tip:'auto'};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 /* registered players and saved results live in this browser */
@@ -432,7 +451,7 @@ const MK=['','<svg class="mk" viewBox="0 0 26 26"><path d="M7 21L19 5" stroke="v
  '<svg class="mk" viewBox="0 0 26 26"><path d="M7 21L19 5M7 5l12 16" stroke="var(--crm)" stroke-width="3.2" stroke-linecap="round"/></svg>',
  '<svg class="mk" viewBox="0 0 26 26"><circle cx="13" cy="13" r="10.5" fill="none" stroke="var(--red)" stroke-width="2.6"/><path d="M8.5 17.5l9-9M8.5 8.5l9 9" stroke="var(--crm)" stroke-width="3" stroke-linecap="round"/></svg>'];
 function render(pop){
-  if(!L)return;
+  if(!L)return;renderPad();
   const d=L.d,p=L.p[L.cur],lim=limOf(d),stat=q=>d.t==='cricket'?'MPR '+(q.darts?(q.mk/q.darts*3).toFixed(2):'0.00'):'PPD '+(q.darts?(q.tot/q.darts).toFixed(2):'0.00');
   $('#info').innerHTML=`<span><b>${esc(legName(d))}</b>　LEG ${M.i+1}/${M.legs.length}</span><span>ROUND <b>${L.round}</b>/${lim||'∞'}</span>`;
   const big=d.t==='cricket'?p.pts:p.score;
@@ -719,6 +738,24 @@ $('#kp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(D.k==='close'){$('#kpov').hidden=true;sel=null;render()}});
 $('#kpov').addEventListener('click',e=>{if(e.target.id==='kpov'){$('#kpov').hidden=true;sel=null;render()}});
 $('#bKey').onclick=()=>openKP(null);
+/* button-only input: pick single/double/triple, then the number */
+let padM=1;
+function renderPad(){
+  const keys=S.pad==='keys';
+  $('#padSel').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S.pad));
+  $('#pad').hidden=!keys;$('.bwrap').hidden=keys;$('.ctrl').classList.toggle('two',keys);
+  $('#hint').textContent=keys?'シングル・ダブル・トリプルを選んでから数字を押します（1本ごとにシングルに戻ります）。違ったら投げた本の「修正」で直せます。':'ボードを押すと判定が大きく出ます。指をずらして、離した所で記録。トリプルとダブルは押しやすいように太く表示しています。違ったら「修正」で直せます。';
+  if(!keys||!L)return;
+  const cr=L.d.t==='cricket',nums=cr?[20,19,18,17,16,15]:Array.from({length:20},(_,i)=>i+1),off=L.done||L.over;
+  $('#pad').innerHTML=`<div class="mr">${['シングル','ダブル','トリプル'].map((t,k)=>`<button type="button" data-m="${k+1}" aria-pressed="${padM===k+1}">${t}</button>`).join('')}</div>
+   <div class="ns m${padM}${cr?' cr':''}">${nums.map(n=>`<button type="button" data-n="${n}" ${off?'disabled':''}>${padM===3?'T':padM===2?'D':''}${n}</button>`).join('')}</div>
+   <div class="bl"><button type="button" class="ob" data-b="o" ${off?'disabled':''}>OUTER BULL</button><button type="button" class="ib" data-b="i" ${off?'disabled':''}>INNER BULL</button><button type="button" data-b="m" ${off?'disabled':''}>${cr?'MISS・その他':'MISS'}</button></div>`;
+}
+$('#padSel').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.pad=b.dataset.v;save();render()});
+$('#pad').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const D=b.dataset;
+  if(D.m){padM=+D.m;renderPad();return}
+  const h=D.n?{n:+D.n,m:padM}:D.b==='m'?{n:0,m:0}:{n:25,m:1,inner:D.b==='i'};h.src='key';
+  padM=1;if(sel!=null&&L.turn[sel])replace(sel,h);else throwDart(h);renderPad()});
 $('#bMiss').onclick=()=>{if(sel!=null&&L.turn[sel])replace(sel,{n:0,m:0});else throwDart({n:0,m:0})};
 $('#bUndo').onclick=undoLast;
 $('#bChange').onclick=()=>{if(L&&L.done)legEnd();else nextPlayer(true)};
